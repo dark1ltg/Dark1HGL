@@ -135,7 +135,8 @@ export default class GOGGame implements Game {
       targetPlatform
     )
     const productInfo = await libraryManagerMap['gog'].getProductApi(this.id, [
-      'changelog'
+      'changelog',
+      'description'
     ])
 
     const gamesData = await libraryManagerMap['gog'].getGamesData(this.id)
@@ -151,12 +152,26 @@ export default class GOGGame implements Game {
       gogStoreUrl = storeUrl.toString()
     }
 
+    const about =
+      gameInfo.extra?.about?.description ||
+      gameInfo.extra?.about?.shortDescription
+        ? gameInfo.extra.about
+        : {
+            description:
+              productInfo?.data.description?.full ||
+              productInfo?.data.description?.lead ||
+              gamesData?.description ||
+              '',
+            shortDescription: productInfo?.data.description?.lead || ''
+          }
+
     const extra: ExtraInfo = {
-      about: gameInfo.extra?.about,
+      about,
       reqs,
       releaseDate,
       storeUrl: gogStoreUrl,
-      changelog: productInfo?.data.changelog
+      changelog: productInfo?.data.changelog,
+      genres: gameInfo.extra?.genres
     }
     return extra
   }

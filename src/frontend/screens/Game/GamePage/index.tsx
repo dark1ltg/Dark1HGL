@@ -440,6 +440,7 @@ export default React.memo(function GamePage(): JSX.Element | null {
                       <Genres
                         genres={
                           gameInfo.extra?.genres ||
+                          extraInfo?.genres ||
                           wikiInfo?.pcgamingwiki?.genres ||
                           []
                         }

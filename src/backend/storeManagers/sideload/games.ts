@@ -18,6 +18,7 @@ import {
 } from '../../shortcuts/shortcuts/shortcuts'
 import { notify } from '../../dialog/dialog'
 import { launchGame } from 'backend/storeManagers/storeManagerCommon/games'
+import { getSideloadExtraInfo } from './extra_info'
 import { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
 import { removePrefix } from 'backend/utils/uninstaller'
 import { removeRecentGame } from 'backend/recent_games/recent_games'
@@ -169,17 +170,18 @@ export default class SideloadGame implements Game {
   }
 
   async getExtraInfo(): Promise<ExtraInfo> {
-    logWarning(
-      `getExtraInfo not implemented on Sideload Game Manager. called for ID = ${this.id}`
-    )
-    return {
-      about: {
-        description: '',
-        shortDescription: ''
-      },
-      reqs: [],
-      storeUrl: ''
+    const { title, description } = this.getGameInfo()
+    const extra = await getSideloadExtraInfo(title || '')
+    if (!extra.about?.description && description) {
+      return {
+        ...extra,
+        about: {
+          description,
+          shortDescription: extra.about?.shortDescription || ''
+        }
+      }
     }
+    return extra
   }
 
   onInstallOrUpdateOutput() {

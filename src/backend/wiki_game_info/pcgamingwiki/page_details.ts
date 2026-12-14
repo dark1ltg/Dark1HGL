@@ -1,0 +1,272 @@
+import { Reqs } from 'common/types'
+
+export interface PCGamingWikiPageDetails {
+  description: string
+  genres: string[]
+  developers: string[]
+  wikipedia: string
+  gogId: string
+  steamId: string
+  reqs: Reqs[]
+}
+
+export function normalizeTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+export function titlesMatch(left: string, right: string): boolean {
+  const a = normalizeTitle(left)
+  const b = normalizeTitle(right)
+  return Boolean(a) && a === b
+}
+
+export function stripMarkup(text: string): string {
+  let cleaned = text
+  cleaned = cleaned.replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi, ' ')
+  cleaned = cleaned.replace(/<ref\b[^/]*\/>/gi, ' ')
+  cleaned = stripTemplates(cleaned)
+  cleaned = cleaned.replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, '$1')
+  cleaned = cleaned.replace(/\[(?:https?:\/\/[^\s\]]+)\s+([^\]]+)\]/g, '$1')
+  cleaned = cleaned.replace(/'{2,}/g, '')
+  cleaned = cleaned.replace(/<br\s*\/?>/gi, '\n')
+  cleaned = cleaned.replace(/<\/p>/gi, '\n')
+  cleaned = cleaned.replace(/<[^>]+>/g, ' ')
+  cleaned = decodeHtmlEntities(cleaned)
+  cleaned = cleaned.replace(/[ \t]+\n/g, '\n')
+  cleaned = cleaned.replace(/\n{3,}/g, '\n\n')
+  cleaned = cleaned.replace(/[ \t]{2,}/g, ' ')
+  return cleaned.trim()
+}
+
+export function parsePCGamingWikiPageDetails(
+  wikitext: string
+): PCGamingWikiPageDetails {
+  return {
+    description: parseIntroduction(wikitext),
+    genres: parseGenres(wikitext),
+    developers: parseDevelopers(wikitext),
+    wikipedia: firstMatch(wikitext, /\|\s*wikipedia\s*=\s*([^\n|]+)/i),
+    gogId: firstMatch(wikitext, /\|\s*gogcom id\s*=\s*([0-9]+)/i),
+    steamId: firstMatch(wikitext, /\|\s*steam appid\s*=\s*([0-9]+)/i),
+    reqs: parseSystemRequirements(wikitext)
+  }
+}
+
+function firstMatch(text: string, regex: RegExp): string {
+  return text.match(regex)?.[1]?.trim() ?? ''
+}
+
+function parseIntroduction(wikitext: string): string {
+  const intro = extractTemplateField(wikitext, 'Introduction', 'introduction')
+  return stripMarkup(intro)
+}
+
+function parseGenres(wikitext: string): string[] {
+  const raw =
+    wikitext.match(/game\/row\/taxonomy\/genres\s*\|\s*(.*?)\s*}}/)?.[1] ?? ''
+  return splitList(raw)
+}
+
+function parseDevelopers(wikitext: string): string[] {
+  const developers: string[] = []
+  const regex = /\{\{Infobox game\/row\/developer\|([^}|]+)/gi
+  for (const match of wikitext.matchAll(regex)) {
+    const name = match[1]?.trim()
+    if (name) developers.push(name)
+  }
+  return developers
+}
+
+function parseSystemRequirements(wikitext: string): Reqs[] {
+  const blocks = extractNamedTemplates(wikitext, 'System requirements')
+  if (!blocks.length) return []
+
+  const parsed = blocks.map(parseTemplateFields)
+  const chosen =
+    parsed.find((fields) => /^windows$/i.test(fields.OSfamily || '')) ||
+    parsed[0]
+
+  const rows: Reqs[] = [
+    reqRow('OS', chosen.minOS, chosen.recOS),
+    reqRow('Processor', chosen.minCPU, chosen.recCPU),
+    reqRow('Memory', chosen.minRAM, chosen.recRAM),
+    reqRow(
+      'Graphics',
+      joinSpecs([
+        chosen.minGPU,
+        chosen.minGPU2,
+        vram(chosen.minVRAM),
+        dx(chosen.minDX)
+      ]),
+      joinSpecs([
+        chosen.recGPU,
+        chosen.recGPU2,
+        vram(chosen.recVRAM),
+        dx(chosen.recDX)
+      ])
+    ),
+    reqRow('Storage', chosen.minHD, chosen.recHD)
+  ].filter((row): row is Reqs => Boolean(row))
+
+  return rows
+}
+
+function vram(value?: string): string {
+  return value ? `${value} VRAM` : ''
+}
+
+function dx(value?: string): string {
+  return value ? `DirectX ${value}` : ''
+}
+
+function reqRow(
+  title: string,
+  minimum?: string,
+  recommended?: string
+): Reqs | null {
+  const min = stripMarkup(minimum || '')
+  const rec = stripMarkup(recommended || '')
+  if (!min && !rec) return null
+  return {
+    title,
+    minimum: min,
+    recommended: rec
+  }
+}
+
+function joinSpecs(parts: Array<string | undefined>): string {
+  return parts
+    .map((part) => stripMarkup(part || ''))
+    .filter(Boolean)
+    .join(', ')
+}
+
+function splitList(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+function extractTemplateField(
+  wikitext: string,
+  templateName: string,
+  field: string
+): string {
+  const templates = extractNamedTemplates(wikitext, templateName)
+  if (!templates.length) return ''
+  return parseTemplateFields(templates[0])[field] || ''
+}
+
+export function extractNamedTemplates(
+  wikitext: string,
+  templateName: string
+): string[] {
+  const needle = `{{${templateName}`
+  const found: string[] = []
+  let from = 0
+  while (from < wikitext.length) {
+    const start = indexOfIgnoreCase(wikitext, needle, from)
+    if (start < 0) break
+    const afterName = start + needle.length
+    const next = wikitext[afterName]
+    if (next && !/[\s|}]/.test(next)) {
+      from = afterName
+      continue
+    }
+    const end = findTemplateEnd(wikitext, start)
+    if (end < 0) break
+    found.push(wikitext.slice(start, end))
+    from = end
+  }
+  return found
+}
+
+function parseTemplateFields(template: string): Record<string, string> {
+  const inner = template.replace(/^\{\{/, '').replace(/\}\}$/, '')
+  const fields: Record<string, string> = {}
+  const parts = splitTopLevel(inner, '|')
+  for (const part of parts.slice(1)) {
+    const eq = part.indexOf('=')
+    if (eq < 0) continue
+    const key = part.slice(0, eq).trim()
+    const value = part.slice(eq + 1).trim()
+    if (key) fields[key] = value
+  }
+  return fields
+}
+
+function splitTopLevel(text: string, separator: string): string[] {
+  const parts: string[] = []
+  let current = ''
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    const pair = text.slice(i, i + 2)
+    if (pair === '{{' || pair === '[[') {
+      depth += 1
+      current += pair
+      i += 1
+      continue
+    }
+    if (pair === '}}' || pair === ']]') {
+      depth = Math.max(0, depth - 1)
+      current += pair
+      i += 1
+      continue
+    }
+    if (text[i] === separator && depth === 0) {
+      parts.push(current)
+      current = ''
+      continue
+    }
+    current += text[i]
+  }
+  parts.push(current)
+  return parts
+}
+
+function findTemplateEnd(text: string, start: number): number {
+  let depth = 0
+  for (let i = start; i < text.length - 1; i++) {
+    const pair = text.slice(i, i + 2)
+    if (pair === '{{') {
+      depth += 1
+      i += 1
+      continue
+    }
+    if (pair === '}}') {
+      depth -= 1
+      i += 1
+      if (depth === 0) return i + 1
+    }
+  }
+  return -1
+}
+
+function stripTemplates(text: string): string {
+  let current = text
+  let previous = ''
+  while (current !== previous) {
+    previous = current
+    current = current.replace(/\{\{[^{}]*\}\}/g, ' ')
+  }
+  return current
+}
+
+function indexOfIgnoreCase(text: string, needle: string, from: number): number {
+  return text.toLowerCase().indexOf(needle.toLowerCase(), from)
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+}

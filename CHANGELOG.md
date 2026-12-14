@@ -12,6 +12,9 @@ Project notes: [FORK.md](FORK.md).
 
 ### Unreleased
 
+- Sideloaded Add Game titles fill description, genre tags, and Minimum/Recommended system requirements from a matching PCGamingWiki page (the Steam store page linked there, or Wikipedia, when the wiki intro is empty). GOG store text is used only when that title is a GOG game. Unmatched titles stay as before.
+- GOG library-folder imports still show normal GOG description, genres, and requirements; missing GOG extra text is filled from the GOG product page.
+
 ### 2.22.5-gog.7
 
 **AppImage:** [Heroic-2.22.5-gog.7-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.7/Heroic-2.22.5-gog.7-linux-x86_64.AppImage)
