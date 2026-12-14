@@ -12,7 +12,7 @@ Project notes: [FORK.md](FORK.md).
 
 ### Unreleased
 
-- Sideloaded Add Game titles fill description, genre tags, and Minimum/Recommended system requirements from a matching PCGamingWiki page (the Steam store page linked there, or Wikipedia, when the wiki intro is empty). GOG store text is used only when that title is a GOG game. Unmatched titles stay as before. Steam sequel pages are ignored, incomplete lookups are not cached for a month, and Clear Cache also clears this sideload extra-info cache.
+- Sideloaded Add Game titles fill description, genre tags, and Minimum/Recommended system requirements from a matching PCGamingWiki page (the Steam store page linked there, or Wikipedia, when the wiki intro is empty). GOG store text is used only when that title is a GOG game. Unmatched titles stay as before. Lookup follows wiki redirects, accepts a missing leading “The”, and matches a packaging edition to the base game. Steam sequel and soundtrack-style pages are ignored. A cached description is reused only when requirements were found too. Clear Cache also clears this sideload extra-info cache. Steam and GOG descriptions keep headings and list items on separate lines.
 - GOG library-folder imports still show normal GOG description, genres, and requirements; missing GOG extra text is filled from the GOG product page with HTML stripped. GOG games whose API returns requirement text instead of structured rows still show Minimum/Recommended specs.
 
 ### 2.22.5-gog.7

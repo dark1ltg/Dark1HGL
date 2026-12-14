@@ -2,6 +2,7 @@ import {
   parsePCGamingWikiPageDetails,
   storeTitleCompatible,
   stripMarkup,
+  titlesCompatibleForLookup,
   titlesMatch
 } from '../page_details'
 
@@ -77,10 +78,15 @@ describe('PCGamingWiki page details', () => {
     ).toBe(true)
     expect(storeTitleCompatible('Hades II', 'Hades')).toBe(false)
     expect(storeTitleCompatible('Portal 2', 'Portal')).toBe(false)
-    expect(storeTitleCompatible('FTL: Faster Than Light', 'FTL')).toBe(true)
+    expect(storeTitleCompatible('FTL: Faster Than Light', 'FTL')).toBe(false)
     expect(
       storeTitleCompatible('The Witcher 3: Wild Hunt', 'Witcher 3 Wild Hunt')
     ).toBe(true)
+    expect(storeTitleCompatible('Portal Stories: Mel', 'Portal')).toBe(false)
+    expect(
+      titlesCompatibleForLookup('Hades', 'Hades Game of the Year Edition')
+    ).toBe(true)
+    expect(titlesCompatibleForLookup('Doom (1993)', 'Doom')).toBe(false)
   })
 
   test('parses genres, ids, and Windows requirements from wiki text', () => {
@@ -138,5 +144,35 @@ describe('PCGamingWiki page details', () => {
     expect(details.description).toBe('Hades is a roguelike dungeon crawler.')
     expect(stripMarkup('<p>Hello&nbsp;<b>world</b></p>')).toBe('Hello world')
     expect(stripMarkup('It&#8217;s &#x2014; ready')).toBe('It’s — ready')
+    expect(
+      stripMarkup(
+        '<h2>Battle</h2><p>Leave hell.</p><ul><li>One</li><li>Two</li></ul>'
+      )
+    ).toBe('Battle\n\nLeave hell.\n\nOne\n\nTwo')
+    expect(stripMarkup('It&rsquo;s ready&mdash;now')).toBe('It’s ready—now')
+  })
+
+  test('keeps genres when the genre row contains a nested template', () => {
+    const details = parsePCGamingWikiPageDetails(
+      '{{Infobox game/row/taxonomy/genres | Action, {{sic|RPG}} }}'
+    )
+    expect(details.genres).toEqual(['Action'])
+  })
+
+  test('keeps a Windows requirements block that only lists VRAM', () => {
+    const details = parsePCGamingWikiPageDetails(`
+{{System requirements
+|OSfamily = Windows
+|minVRAM = 1 GB
+|minDX = 11
+}}
+`)
+    expect(details.reqs).toEqual([
+      {
+        title: 'Graphics',
+        minimum: '1 GB VRAM, DirectX 11',
+        recommended: ''
+      }
+    ])
   })
 })

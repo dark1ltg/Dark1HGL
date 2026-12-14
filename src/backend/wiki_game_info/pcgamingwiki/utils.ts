@@ -11,10 +11,12 @@ import {
 import { logError, logInfo, LogPrefix } from 'backend/logger'
 import { GameScoreInfo, PCGamingWikiInfo } from 'common/types'
 import { axiosClient } from 'backend/utils'
+import { resolvePCGamingWikiPage } from './resolve'
 
 export async function getInfoFromPCGamingWiki(
   title: string,
-  gogID?: string
+  gogID?: string,
+  exactTitle = false
 ): Promise<PCGamingWikiInfo | null> {
   try {
     // pcgamingwiki does not like "-" and mostly replaces it with ":"
@@ -22,7 +24,9 @@ export async function getInfoFromPCGamingWiki(
 
     logInfo(`Getting PCGamingWiki data for ${title}`, LogPrefix.ExtraGameInfo)
 
-    const id = await getPageID(title, gogID)
+    const id = exactTitle
+      ? ((await resolvePCGamingWikiPage(title))?.pageid ?? null)
+      : await getPageID(title, gogID)
 
     if (!id) {
       return null

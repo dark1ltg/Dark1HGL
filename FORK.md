@@ -30,7 +30,7 @@ Not an official Heroic release channel. Upstream Discord / Patreon / Flathub do 
 - Prefer Proton-CachyOS → Proton-GE → other Proton over system Wine for new imports
 - False “New Version Available” badge fixed when import omitted build checksum
 - Imported GOG games keep GOG description, genres, and system requirements
-- Sideloaded Add Game titles show wiki description, genres, and Minimum/Recommended requirements when the title matches PCGamingWiki
+- Sideloaded Add Game titles show wiki description, genres, and Minimum/Recommended requirements when the title matches PCGamingWiki, including redirects, a missing leading The, and packaging editions
 
 ### Download queue & GOG updates
 

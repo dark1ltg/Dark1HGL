@@ -10,15 +10,21 @@ import { getHowLongToBeat } from './howlongtobeat/utils'
 import { getInfoFromPCGamingWiki } from './pcgamingwiki/utils'
 import { getUmuId } from './umu/utils'
 import { isLinux, isMac } from 'backend/constants/environment'
+import { attachOverrides } from 'backend/game_overrides'
 import type { Game } from 'common/types/game_manager'
 
-export async function getWikiGameInfo(game: Game): Promise<WikiInfo | null> {
-  const gameInfo = game.getGameInfo()
+export async function getWikiGameInfo(
+  game: Game,
+  requestedTitle?: string
+): Promise<WikiInfo | null> {
+  const gameInfo = attachOverrides(game.getGameInfo())
   const appName = gameInfo.app_name
   const runner = gameInfo.runner
 
   try {
-    const title = removeSpecialcharacters(gameInfo.title)
+    const title = removeSpecialcharacters(
+      requestedTitle || gameInfo.overrides?.title || gameInfo.title
+    )
     const cacheKey = `${runner}:${title}`
 
     // check if we have a cached response
@@ -34,7 +40,11 @@ export async function getWikiGameInfo(game: Game): Promise<WikiInfo | null> {
     logInfo(`Getting ExtraGameInfo data for ${title}`, LogPrefix.ExtraGameInfo)
 
     const [pcgamingwiki, gamesdb, applegamingwiki, umuId] = await Promise.all([
-      getInfoFromPCGamingWiki(title, runner === 'gog' ? appName : undefined),
+      getInfoFromPCGamingWiki(
+        title,
+        runner === 'gog' ? appName : undefined,
+        runner === 'sideload'
+      ),
       getInfoFromGamesDB(title, appName, runner),
       isMac ? getInfoFromAppleGamingWiki(title) : null,
       isLinux ? getUmuId(appName, runner) : null

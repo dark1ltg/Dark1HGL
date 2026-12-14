@@ -175,7 +175,7 @@ export default class SideloadGame implements Game {
     const info = attachOverrides(this.getGameInfo())
     const title = info.overrides?.title || info.title || ''
     const description = info.description
-    const extra = await getSideloadExtraInfo(title)
+    const extra = await getSideloadExtraInfo(title, this.id)
     if (!extra.about?.description && description) {
       return {
         ...extra,

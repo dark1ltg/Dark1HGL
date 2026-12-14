@@ -6,8 +6,10 @@ import {
   parsePCGamingWikiPageDetails,
   storeTitleCompatible,
   stripMarkup,
+  titlesCompatibleForLookup,
   titlesMatch
 } from 'backend/wiki_game_info/pcgamingwiki/page_details'
+import { resolvePCGamingWikiPage } from 'backend/wiki_game_info/pcgamingwiki/resolve'
 import { sideloadExtraInfoStore } from './extra_info_store'
 
 const emptyExtraInfo: ExtraInfo = {
@@ -23,12 +25,16 @@ const requestHeaders = {
 
 const inFlightLookups = new Map<string, Promise<ExtraInfo>>()
 
-export async function getSideloadExtraInfo(title: string): Promise<ExtraInfo> {
+export async function getSideloadExtraInfo(
+  title: string,
+  appName = ''
+): Promise<ExtraInfo> {
   const trimmed = title.trim()
   if (!trimmed) return emptyExtraInfo
 
-  const cached = sideloadExtraInfoStore.get(trimmed)
-  if (cached?.about?.description) {
+  const cacheKey = appName ? `${appName}:${trimmed}` : trimmed
+  const cached = sideloadExtraInfoStore.get(cacheKey)
+  if (cached?.about?.description && cached.reqs?.length) {
     logInfo(
       [`Using cached sideload extra info for ${trimmed}`],
       LogPrefix.ExtraGameInfo
@@ -36,19 +42,22 @@ export async function getSideloadExtraInfo(title: string): Promise<ExtraInfo> {
     return cached
   }
 
-  const pending = inFlightLookups.get(trimmed)
+  const pending = inFlightLookups.get(cacheKey)
   if (pending) return pending
 
-  const lookup = loadSideloadExtraInfo(trimmed)
-  inFlightLookups.set(trimmed, lookup)
+  const lookup = loadSideloadExtraInfo(trimmed, cacheKey)
+  inFlightLookups.set(cacheKey, lookup)
   try {
     return await lookup
   } finally {
-    inFlightLookups.delete(trimmed)
+    inFlightLookups.delete(cacheKey)
   }
 }
 
-async function loadSideloadExtraInfo(trimmed: string): Promise<ExtraInfo> {
+async function loadSideloadExtraInfo(
+  trimmed: string,
+  cacheKey: string
+): Promise<ExtraInfo> {
   try {
     logInfo(
       `Getting sideload extra info for ${trimmed}`,
@@ -56,7 +65,7 @@ async function loadSideloadExtraInfo(trimmed: string): Promise<ExtraInfo> {
     )
     const { extra, cache } = await lookupSideloadExtraInfo(trimmed)
     if (cache) {
-      sideloadExtraInfoStore.set(trimmed, extra)
+      sideloadExtraInfoStore.set(cacheKey, extra)
     }
     return extra
   } catch (error) {
@@ -71,8 +80,9 @@ async function loadSideloadExtraInfo(trimmed: string): Promise<ExtraInfo> {
 async function lookupSideloadExtraInfo(
   title: string
 ): Promise<{ extra: ExtraInfo; cache: boolean }> {
-  const wikiPage = await safeLookup(() => findExactPCGamingWikiPage(title))
+  const wikiPage = await safeLookup(() => resolvePCGamingWikiPage(title))
   const wiki = wikiPage ? parsePCGamingWikiPageDetails(wikiPage.wikitext) : null
+  const wikiPageTitle = wikiPage?.pageTitle || title
 
   const gogId =
     wiki?.gogId || (await safeLookup(() => findExactGogCatalogId(title))) || ''
@@ -81,7 +91,7 @@ async function lookupSideloadExtraInfo(
     if (gogExtra) {
       const description =
         gogExtra.about?.description ||
-        (await descriptionFromMatchedSources(wiki, title))
+        (await descriptionFromMatchedSources(wiki, title, wikiPageTitle))
       const extra: ExtraInfo = {
         ...gogExtra,
         genres: gogExtra.genres?.length ? gogExtra.genres : wiki?.genres,
@@ -97,7 +107,11 @@ async function lookupSideloadExtraInfo(
 
   if (!wiki) return { extra: emptyExtraInfo, cache: false }
 
-  const description = await descriptionFromMatchedSources(wiki, title)
+  const description = await descriptionFromMatchedSources(
+    wiki,
+    title,
+    wikiPageTitle
+  )
   const extra: ExtraInfo = {
     about: {
       description,
@@ -111,18 +125,19 @@ async function lookupSideloadExtraInfo(
 }
 
 function shouldCache(extra: ExtraInfo): boolean {
-  return Boolean(extra.about?.description)
+  return Boolean(extra.about?.description && extra.reqs.length)
 }
 
 async function descriptionFromMatchedSources(
   wiki: ReturnType<typeof parsePCGamingWikiPageDetails> | null,
-  title: string
+  title: string,
+  wikiPageTitle: string
 ): Promise<string> {
   if (wiki?.description) return wiki.description
 
   if (wiki?.steamId) {
     const steam = await safeLookup(() =>
-      steamStoreDescription(wiki.steamId, title)
+      steamStoreDescription(wiki.steamId, title, wikiPageTitle)
     )
     if (steam) return steam
   }
@@ -133,52 +148,6 @@ async function descriptionFromMatchedSources(
   }
 
   return ''
-}
-
-async function findExactPCGamingWikiPage(
-  title: string
-): Promise<{ pageid: string; pageTitle: string; wikitext: string } | null> {
-  const searchTitle = title.replace(' -', ':')
-  const { data } = await axiosClient.get(
-    'https://www.pcgamingwiki.com/w/api.php',
-    {
-      params: {
-        action: 'query',
-        list: 'search',
-        srsearch: searchTitle,
-        srlimit: 20,
-        format: 'json'
-      },
-      headers: requestHeaders
-    }
-  )
-
-  const results: Array<{ pageid: string | number; title?: string }> =
-    data?.query?.search ?? []
-  const exact = results.find((result) =>
-    titlesMatch(result.title || '', searchTitle)
-  )
-  if (!exact?.pageid) return null
-
-  const page = await axiosClient.get('https://www.pcgamingwiki.com/w/api.php', {
-    params: {
-      action: 'parse',
-      format: 'json',
-      pageid: exact.pageid,
-      redirects: true,
-      prop: 'wikitext'
-    },
-    headers: requestHeaders
-  })
-
-  const wikitext = page.data?.parse?.wikitext?.['*']
-  const pageTitle = page.data?.parse?.title || exact.title || searchTitle
-  if (!wikitext) return null
-  return {
-    pageid: String(exact.pageid),
-    pageTitle,
-    wikitext
-  }
 }
 
 async function findExactGogCatalogId(title: string): Promise<string> {
@@ -196,10 +165,19 @@ async function findExactGogCatalogId(title: string): Promise<string> {
     title?: string
     productType?: string
   }> = data?.products ?? []
-  const match = products.find(
-    (product) =>
-      titlesMatch(product.title || '', title) && product.productType !== 'dlc'
+  const games = products.filter((product) => product.productType !== 'dlc')
+  const exact = games.filter((product) =>
+    titlesMatch(product.title || '', title)
   )
+  const compatible = games.filter((product) =>
+    titlesCompatibleForLookup(product.title || '', title)
+  )
+  const match =
+    exact.length === 1
+      ? exact[0]
+      : compatible.length === 1
+        ? compatible[0]
+        : null
   return match?.id ? String(match.id) : ''
 }
 
@@ -261,7 +239,8 @@ async function wikipediaExtract(article: string): Promise<string> {
 
 async function steamStoreDescription(
   steamId: string,
-  title: string
+  title: string,
+  wikiPageTitle: string
 ): Promise<string> {
   const { data } = await axiosClient.get(
     'https://store.steampowered.com/api/appdetails',
@@ -272,7 +251,12 @@ async function steamStoreDescription(
   )
   const app = data?.[steamId]
   if (!app?.success || app.data?.type !== 'game') return ''
-  if (app.data.name && !storeTitleCompatible(app.data.name, title)) {
+  if (
+    app.data.name &&
+    !storeTitleCompatible(app.data.name, title) &&
+    !titlesMatch(app.data.name, wikiPageTitle) &&
+    !storeTitleCompatible(app.data.name, wikiPageTitle)
+  ) {
     return ''
   }
   return stripMarkup(

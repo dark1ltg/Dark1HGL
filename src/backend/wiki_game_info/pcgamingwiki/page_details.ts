@@ -23,30 +23,54 @@ export function titlesMatch(left: string, right: string): boolean {
   return Boolean(a) && a === b
 }
 
+const editionSuffix =
+  /\s+(game of the year(?: edition)?|goty(?: edition)?|complete edition|deluxe edition|gold edition|collector s edition|ultimate edition|premium edition)$/
+
+export function stripEditionSuffix(title: string): string {
+  const stripped = title
+    .replace(
+      /\s*[:\-–]?\s+(game of the year(?: edition)?|goty(?: edition)?|complete edition|deluxe edition|gold edition|collector'?s edition|ultimate edition|premium edition)\s*$/i,
+      ''
+    )
+    .trim()
+  return stripped || title
+}
+
+function withoutLeadingThe(title: string): string {
+  return title.startsWith('the ') ? title.slice(4) : title
+}
+
+export function titlesCompatibleForLookup(
+  pageTitle: string,
+  libraryTitle: string
+): boolean {
+  if (titlesMatch(pageTitle, libraryTitle)) return true
+
+  const page = withoutLeadingThe(normalizeTitle(pageTitle))
+  const library = withoutLeadingThe(normalizeTitle(libraryTitle))
+  if (!page || !library) return false
+  if (page === library) return true
+
+  const libraryBase = library.replace(editionSuffix, '').trim()
+  return Boolean(libraryBase) && libraryBase !== library && libraryBase === page
+}
+
 export function storeTitleCompatible(
   storeName: string,
   libraryTitle: string
 ): boolean {
-  if (titlesMatch(storeName, libraryTitle)) return true
+  if (titlesCompatibleForLookup(storeName, libraryTitle)) return true
 
-  const store = normalizeTitle(storeName)
-  const library = normalizeTitle(libraryTitle)
-  if (!store || !library) return false
+  const store = withoutLeadingThe(normalizeTitle(storeName))
+  const library = withoutLeadingThe(normalizeTitle(libraryTitle))
+  if (!store || !library || !store.startsWith(`${library} `)) return false
 
-  const candidates = [library]
-  if (!library.startsWith('the ')) candidates.push(`the ${library}`)
-
-  for (const candidate of candidates) {
-    if (store === candidate) return true
-    if (!store.startsWith(`${candidate} `)) continue
-    const rest = store.slice(candidate.length).trim()
-    const first = rest.split(' ')[0]
-    if (/^(ii|iii|iv|vi{0,3}|ix|xi{0,2}|xiv|xv|\d+)$/.test(first)) {
-      return false
-    }
-    return true
+  const rest = store.slice(library.length).trim()
+  const first = rest.split(' ')[0]
+  if (/^(ii|iii|iv|vi{0,3}|ix|xi{0,2}|xiv|xv|\d+)$/.test(first)) {
+    return false
   }
-  return false
+  return editionSuffix.test(` ${rest}`)
 }
 
 export function stripMarkup(text: string): string {
@@ -58,7 +82,10 @@ export function stripMarkup(text: string): string {
   cleaned = cleaned.replace(/\[(?:https?:\/\/[^\s\]]+)\s+([^\]]+)\]/g, '$1')
   cleaned = cleaned.replace(/'{2,}/g, '')
   cleaned = cleaned.replace(/<br\s*\/?>/gi, '\n')
-  cleaned = cleaned.replace(/<\/p>/gi, '\n')
+  cleaned = cleaned.replace(
+    /<\/?(?:p|div|h[1-6]|li|tr|blockquote|section|article|ul|ol)(?:\s[^>]*)?>/gi,
+    '\n'
+  )
   cleaned = cleaned.replace(/<[^>]+>/g, ' ')
   cleaned = decodeHtmlEntities(cleaned)
   cleaned = cleaned.replace(/[ \t]+\n/g, '\n')
@@ -91,9 +118,15 @@ function parseIntroduction(wikitext: string): string {
 }
 
 function parseGenres(wikitext: string): string[] {
-  const raw =
-    wikitext.match(/game\/row\/taxonomy\/genres\s*\|\s*(.*?)\s*}}/)?.[1] ?? ''
-  return splitList(raw)
+  const template = extractNamedTemplates(
+    wikitext,
+    'Infobox game/row/taxonomy/genres'
+  )[0]
+  if (!template) return []
+  const inner = template.replace(/^\{\{/, '').replace(/\}\}$/, '')
+  const pipe = inner.indexOf('|')
+  const raw = pipe >= 0 ? inner.slice(pipe + 1).trim() : ''
+  return splitList(stripMarkup(raw))
 }
 
 function parseDevelopers(wikitext: string): string[] {
@@ -118,11 +151,19 @@ function parseSystemRequirements(wikitext: string): Reqs[] {
       fields.minRAM ||
       fields.minHD ||
       fields.minGPU ||
+      fields.minGPU2 ||
+      fields.minVRAM ||
+      fields.minDX ||
+      fields.minOGL ||
       fields.recOS ||
       fields.recCPU ||
       fields.recRAM ||
       fields.recHD ||
-      fields.recGPU
+      fields.recGPU ||
+      fields.recGPU2 ||
+      fields.recVRAM ||
+      fields.recDX ||
+      fields.recOGL
     )
   const chosen =
     parsed.find(
@@ -141,13 +182,15 @@ function parseSystemRequirements(wikitext: string): Reqs[] {
         chosen.minGPU,
         chosen.minGPU2,
         vram(chosen.minVRAM),
-        dx(chosen.minDX)
+        dx(chosen.minDX),
+        ogl(chosen.minOGL)
       ]),
       joinSpecs([
         chosen.recGPU,
         chosen.recGPU2,
         vram(chosen.recVRAM),
-        dx(chosen.recDX)
+        dx(chosen.recDX),
+        ogl(chosen.recOGL)
       ])
     ),
     reqRow('Storage', chosen.minHD, chosen.recHD)
@@ -162,6 +205,10 @@ function vram(value?: string): string {
 
 function dx(value?: string): string {
   return value ? `DirectX ${value}` : ''
+}
+
+function ogl(value?: string): string {
+  return value ? `OpenGL ${value}` : ''
 }
 
 function reqRow(
@@ -302,16 +349,39 @@ function indexOfIgnoreCase(text: string, needle: string, from: number): number {
   return text.toLowerCase().indexOf(needle.toLowerCase(), from)
 }
 
+const namedEntities: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  quot: '"',
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  rsquo: '’',
+  lsquo: '‘',
+  rdquo: '”',
+  ldquo: '“',
+  mdash: '—',
+  ndash: '–',
+  hellip: '…',
+  eacute: 'é',
+  egrave: 'è',
+  agrave: 'à',
+  ouml: 'ö',
+  uuml: 'ü',
+  auml: 'ä',
+  szlig: 'ß'
+}
+
 function decodeHtmlEntities(text: string): string {
   return text
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) =>
+    .replace(/&([a-z]+);/gi, (entity, name: string) => {
+      return namedEntities[name.toLowerCase()] ?? entity
+    })
+    .replace(/&#39;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_entity: string, hex: string) =>
       String.fromCharCode(parseInt(hex, 16))
     )
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+    .replace(/&#(\d+);/g, (_entity: string, code: string) =>
+      String.fromCharCode(Number(code))
+    )
 }
