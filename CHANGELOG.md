@@ -10,10 +10,18 @@ Project notes: [FORK.md](FORK.md).
 
 ## Fork releases (2.22.5-gog.\*\*\*)
 
-### Unreleased
+### 2.22.5-gog.8
 
-- Sideloaded Add Game titles fill description, genre tags, and Minimum/Recommended system requirements from a matching PCGamingWiki page (the Steam store page linked there, or Wikipedia, when the wiki intro is empty). GOG store text is used only when that title is a GOG game. Unmatched titles stay as before. Lookup follows wiki redirects, accepts a missing leading “The”, and matches a packaging edition to the base game. Steam sequel and soundtrack-style pages are ignored. A cached description is reused only when requirements were found too. Clear Cache also clears this sideload extra-info cache. Steam and GOG descriptions keep headings and list items on separate lines.
-- GOG library-folder imports still show normal GOG description, genres, and requirements; missing GOG extra text is filled from the GOG product page with HTML stripped. GOG games whose API returns requirement text instead of structured rows still show Minimum/Recommended specs.
+**AppImage:** [Heroic-2.22.5-gog.8-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.8/Heroic-2.22.5-gog.8-linux-x86_64.AppImage)
+
+- Sideloaded Add Game titles fill description, genre tags, and Minimum/Recommended system requirements from a matching PCGamingWiki page (the Steam store page linked there, or Wikipedia, when the wiki intro is empty)
+- GOG store text is used only when that title is a GOG game; unmatched titles stay as before
+- Lookup follows wiki redirects, accepts a missing leading “The”, and matches a packaging edition to the base game
+- Steam sequel and soundtrack-style pages are ignored
+- A cached description is reused only when requirements were found too; Clear Cache also clears this sideload extra-info cache
+- Steam and GOG descriptions keep headings and list items on separate lines
+- GOG library-folder imports still show normal GOG description, genres, and requirements; missing GOG extra text is filled from the GOG product page with HTML stripped
+- GOG games whose API returns requirement text instead of structured rows still show Minimum/Recommended specs
 
 ### 2.22.5-gog.7
 
