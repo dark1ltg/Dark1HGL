@@ -10,6 +10,10 @@ Project notes: [FORK.md](FORK.md).
 
 ## Fork releases (2.22.5-gog.\*\*\*)
 
+### Unreleased
+
+- Sideload wiki description, genres, and requirements stay cached until Clear Cache, the same way GOG library metadata is kept. A partial lookup is still fetched again.
+
 ### 2.22.5-gog.8
 
 **AppImage:** [Heroic-2.22.5-gog.8-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.8/Heroic-2.22.5-gog.8-linux-x86_64.AppImage)

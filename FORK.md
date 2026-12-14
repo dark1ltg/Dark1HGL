@@ -31,6 +31,7 @@ Not an official Heroic release channel. Upstream Discord / Patreon / Flathub do 
 - False “New Version Available” badge fixed when import omitted build checksum
 - Imported GOG games keep GOG description, genres, and system requirements
 - Sideloaded Add Game titles show wiki description, genres, and Minimum/Recommended requirements when the title matches PCGamingWiki, including redirects, a missing leading The, and packaging editions
+- That sideload wiki text stays cached until Clear Cache. A lookup that is missing the description or the requirements is fetched again
 
 ### Download queue & GOG updates
 
