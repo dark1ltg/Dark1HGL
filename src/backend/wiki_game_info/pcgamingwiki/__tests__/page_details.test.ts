@@ -1,5 +1,6 @@
 import {
   parsePCGamingWikiPageDetails,
+  storeTitleCompatible,
   stripMarkup,
   titlesMatch
 } from '../page_details'
@@ -69,6 +70,19 @@ describe('PCGamingWiki page details', () => {
     expect(titlesMatch('Hades', 'Hades II')).toBe(false)
   })
 
+  test('accepts edition suffixes and rejects sequel titles', () => {
+    expect(storeTitleCompatible('Hades', 'Hades')).toBe(true)
+    expect(
+      storeTitleCompatible('Hades Game of the Year Edition', 'Hades')
+    ).toBe(true)
+    expect(storeTitleCompatible('Hades II', 'Hades')).toBe(false)
+    expect(storeTitleCompatible('Portal 2', 'Portal')).toBe(false)
+    expect(storeTitleCompatible('FTL: Faster Than Light', 'FTL')).toBe(true)
+    expect(
+      storeTitleCompatible('The Witcher 3: Wild Hunt', 'Witcher 3 Wild Hunt')
+    ).toBe(true)
+  })
+
   test('parses genres, ids, and Windows requirements from wiki text', () => {
     const details = parsePCGamingWikiPageDetails(hadesWikitext)
     expect(details.genres).toEqual(['ARPG', 'Hack and slash', 'Roguelike'])
@@ -94,11 +108,35 @@ describe('PCGamingWiki page details', () => {
     ])
   })
 
+  test('falls back to a non-empty requirements block when Windows specs are blank', () => {
+    const details = parsePCGamingWikiPageDetails(`
+{{System requirements
+|OSfamily = Windows
+|minOS =
+|minCPU =
+}}
+{{System requirements
+|OSfamily = Linux
+|minOS = Ubuntu 20.04
+|minCPU = Dual Core
+|minRAM = 4 GB
+|minHD = 10 GB
+}}
+`)
+    expect(details.reqs).toEqual([
+      { title: 'OS', minimum: 'Ubuntu 20.04', recommended: '' },
+      { title: 'Processor', minimum: 'Dual Core', recommended: '' },
+      { title: 'Memory', minimum: '4 GB', recommended: '' },
+      { title: 'Storage', minimum: '10 GB', recommended: '' }
+    ])
+  })
+
   test('keeps a real wiki introduction and strips markup', () => {
     const details = parsePCGamingWikiPageDetails(
       `{{Introduction\n|introduction = '''Hades''' is a [[roguelike]] dungeon crawler.\n}}\n`
     )
     expect(details.description).toBe('Hades is a roguelike dungeon crawler.')
     expect(stripMarkup('<p>Hello&nbsp;<b>world</b></p>')).toBe('Hello world')
+    expect(stripMarkup('It&#8217;s &#x2014; ready')).toBe('It’s — ready')
   })
 })

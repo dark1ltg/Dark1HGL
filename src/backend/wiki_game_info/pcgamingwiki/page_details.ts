@@ -23,6 +23,32 @@ export function titlesMatch(left: string, right: string): boolean {
   return Boolean(a) && a === b
 }
 
+export function storeTitleCompatible(
+  storeName: string,
+  libraryTitle: string
+): boolean {
+  if (titlesMatch(storeName, libraryTitle)) return true
+
+  const store = normalizeTitle(storeName)
+  const library = normalizeTitle(libraryTitle)
+  if (!store || !library) return false
+
+  const candidates = [library]
+  if (!library.startsWith('the ')) candidates.push(`the ${library}`)
+
+  for (const candidate of candidates) {
+    if (store === candidate) return true
+    if (!store.startsWith(`${candidate} `)) continue
+    const rest = store.slice(candidate.length).trim()
+    const first = rest.split(' ')[0]
+    if (/^(ii|iii|iv|vi{0,3}|ix|xi{0,2}|xiv|xv|\d+)$/.test(first)) {
+      return false
+    }
+    return true
+  }
+  return false
+}
+
 export function stripMarkup(text: string): string {
   let cleaned = text
   cleaned = cleaned.replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi, ' ')
@@ -85,8 +111,24 @@ function parseSystemRequirements(wikitext: string): Reqs[] {
   if (!blocks.length) return []
 
   const parsed = blocks.map(parseTemplateFields)
+  const hasSpecs = (fields: Record<string, string>) =>
+    Boolean(
+      fields.minOS ||
+      fields.minCPU ||
+      fields.minRAM ||
+      fields.minHD ||
+      fields.minGPU ||
+      fields.recOS ||
+      fields.recCPU ||
+      fields.recRAM ||
+      fields.recHD ||
+      fields.recGPU
+    )
   const chosen =
-    parsed.find((fields) => /^windows$/i.test(fields.OSfamily || '')) ||
+    parsed.find(
+      (fields) => /^windows$/i.test(fields.OSfamily || '') && hasSpecs(fields)
+    ) ||
+    parsed.find(hasSpecs) ||
     parsed[0]
 
   const rows: Reqs[] = [
@@ -268,5 +310,8 @@ function decodeHtmlEntities(text: string): string {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) =>
+      String.fromCharCode(parseInt(hex, 16))
+    )
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
 }

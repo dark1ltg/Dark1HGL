@@ -61,6 +61,7 @@ import { gogdlConfigPath } from './constants'
 import { userDataPath } from 'backend/constants/paths'
 import GOGGame from './games'
 import { productToGameInfo } from './unified_info'
+import { reqsFromGogRequirementSets } from './requirements'
 import type { LibraryManager } from 'common/types/game_manager'
 import { libraryManagerMap } from '../index'
 import { readdir } from 'fs/promises'
@@ -1391,35 +1392,23 @@ export default class GOGLibraryManager implements LibraryManager {
     if (!apiData) {
       return []
     }
-    const operatingSystems = apiData._embedded.supportedOperatingSystems
-    let requirements = operatingSystems.find(
+    const operatingSystems = apiData._embedded?.supportedOperatingSystems
+    if (!Array.isArray(operatingSystems)) {
+      return []
+    }
+    const requirements = operatingSystems.find(
       (value: { operatingSystem: { name: string } }) =>
         value.operatingSystem.name === os
     )
 
     if (!requirements) {
       return []
-    } else {
-      requirements = requirements.systemRequirements
     }
-    if (requirements.length === 0) {
+    const sets = requirements.systemRequirements
+    if (!Array.isArray(sets) || sets.length === 0) {
       return []
     }
-    const minimum = requirements[0]
-    const recommended = requirements.length > 1 ? requirements[1] : null
-    const returnValue = []
-    for (let i = 0; i < minimum.requirements.length; i++) {
-      const object = {
-        title: minimum.requirements[i].name.replace(':', ''),
-        minimum: minimum.requirements[i].description,
-        recommended: recommended && recommended.requirements[i]?.description
-      }
-      if (!object.minimum) {
-        continue
-      }
-      returnValue.push(object)
-    }
-    return returnValue
+    return reqsFromGogRequirementSets(sets)
   }
 
   /* Get product ids installed in for given game

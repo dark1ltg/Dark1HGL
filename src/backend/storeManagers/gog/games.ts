@@ -95,6 +95,7 @@ import ini from 'ini'
 import { getRequiredRedistList, updateRedist } from './redist'
 import { spawn } from 'child_process'
 import { getUmuId } from 'backend/wiki_game_info/umu/utils'
+import { stripMarkup } from 'backend/wiki_game_info/pcgamingwiki/page_details'
 import { gogdlConfigPath, gogSupportPath } from './constants'
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
 
@@ -141,9 +142,9 @@ export default class GOGGame implements Game {
 
     const gamesData = await libraryManagerMap['gog'].getGamesData(this.id)
 
-    let gogStoreUrl = gamesData?._links?.store.href
+    let gogStoreUrl = gamesData?._links?.store?.href
     const releaseDate =
-      gamesData?._embedded.product?.globalReleaseDate?.substring(0, 19)
+      gamesData?._embedded?.product?.globalReleaseDate?.substring(0, 19)
 
     if (gogStoreUrl) {
       const storeUrl = new URL(gogStoreUrl)
@@ -157,12 +158,15 @@ export default class GOGGame implements Game {
       gameInfo.extra?.about?.shortDescription
         ? gameInfo.extra.about
         : {
-            description:
+            description: stripMarkup(
               productInfo?.data.description?.full ||
-              productInfo?.data.description?.lead ||
-              gamesData?.description ||
-              '',
-            shortDescription: productInfo?.data.description?.lead || ''
+                productInfo?.data.description?.lead ||
+                gamesData?.description ||
+                ''
+            ),
+            shortDescription: stripMarkup(
+              productInfo?.data.description?.lead || ''
+            )
           }
 
     const extra: ExtraInfo = {

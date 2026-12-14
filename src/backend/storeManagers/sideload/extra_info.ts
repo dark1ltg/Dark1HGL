@@ -1,14 +1,14 @@
-import CacheStore from 'backend/cache'
 import { logError, logInfo, LogPrefix } from 'backend/logger'
 import { axiosClient } from 'backend/utils'
-import { libraryManagerMap } from 'backend/storeManagers'
 import { isLinux, isMac } from 'backend/constants/environment'
-import { ExtraInfo, Reqs } from 'common/types'
+import { ExtraInfo } from 'common/types'
 import {
   parsePCGamingWikiPageDetails,
+  storeTitleCompatible,
   stripMarkup,
   titlesMatch
 } from 'backend/wiki_game_info/pcgamingwiki/page_details'
+import { sideloadExtraInfoStore } from './extra_info_store'
 
 const emptyExtraInfo: ExtraInfo = {
   about: { description: '', shortDescription: '' },
@@ -16,26 +16,19 @@ const emptyExtraInfo: ExtraInfo = {
   storeUrl: ''
 }
 
-const sideloadExtraInfoStore = new CacheStore<ExtraInfo>(
-  'sideload_extrainfo',
-  60 * 24 * 30,
-  {
-    invalidateCheck: (data) =>
-      Boolean(data.about?.description) || Boolean(data.reqs?.length)
-  }
-)
-
 const requestHeaders = {
   'User-Agent':
     'Dark1HGL/2.22.5 (https://github.com/dark1ltg/Dark1HGL; sideload extra info)'
 }
+
+const inFlightLookups = new Map<string, Promise<ExtraInfo>>()
 
 export async function getSideloadExtraInfo(title: string): Promise<ExtraInfo> {
   const trimmed = title.trim()
   if (!trimmed) return emptyExtraInfo
 
   const cached = sideloadExtraInfoStore.get(trimmed)
-  if (cached) {
+  if (cached?.about?.description) {
     logInfo(
       [`Using cached sideload extra info for ${trimmed}`],
       LogPrefix.ExtraGameInfo
@@ -43,13 +36,26 @@ export async function getSideloadExtraInfo(title: string): Promise<ExtraInfo> {
     return cached
   }
 
+  const pending = inFlightLookups.get(trimmed)
+  if (pending) return pending
+
+  const lookup = loadSideloadExtraInfo(trimmed)
+  inFlightLookups.set(trimmed, lookup)
+  try {
+    return await lookup
+  } finally {
+    inFlightLookups.delete(trimmed)
+  }
+}
+
+async function loadSideloadExtraInfo(trimmed: string): Promise<ExtraInfo> {
   try {
     logInfo(
       `Getting sideload extra info for ${trimmed}`,
       LogPrefix.ExtraGameInfo
     )
-    const extra = await lookupSideloadExtraInfo(trimmed)
-    if (extra.about?.description || extra.reqs.length) {
+    const { extra, cache } = await lookupSideloadExtraInfo(trimmed)
+    if (cache) {
       sideloadExtraInfoStore.set(trimmed, extra)
     }
     return extra
@@ -62,7 +68,9 @@ export async function getSideloadExtraInfo(title: string): Promise<ExtraInfo> {
   }
 }
 
-async function lookupSideloadExtraInfo(title: string): Promise<ExtraInfo> {
+async function lookupSideloadExtraInfo(
+  title: string
+): Promise<{ extra: ExtraInfo; cache: boolean }> {
   const wikiPage = await safeLookup(() => findExactPCGamingWikiPage(title))
   const wiki = wikiPage ? parsePCGamingWikiPageDetails(wikiPage.wikitext) : null
 
@@ -71,31 +79,39 @@ async function lookupSideloadExtraInfo(title: string): Promise<ExtraInfo> {
   if (gogId) {
     const gogExtra = await safeLookup(() => extraInfoFromGog(gogId))
     if (gogExtra) {
-      return {
+      const description =
+        gogExtra.about?.description ||
+        (await descriptionFromMatchedSources(wiki, title))
+      const extra: ExtraInfo = {
         ...gogExtra,
         genres: gogExtra.genres?.length ? gogExtra.genres : wiki?.genres,
         about: {
-          description:
-            gogExtra.about?.description ||
-            (await descriptionFromMatchedSources(wiki, title)),
+          description,
           shortDescription: gogExtra.about?.shortDescription || ''
         },
         reqs: gogExtra.reqs.length ? gogExtra.reqs : wiki?.reqs || []
       }
+      return { extra, cache: shouldCache(extra) }
     }
   }
 
-  if (!wiki) return emptyExtraInfo
+  if (!wiki) return { extra: emptyExtraInfo, cache: false }
 
-  return {
+  const description = await descriptionFromMatchedSources(wiki, title)
+  const extra: ExtraInfo = {
     about: {
-      description: await descriptionFromMatchedSources(wiki, title),
+      description,
       shortDescription: ''
     },
     reqs: wiki.reqs,
     genres: wiki.genres,
     storeUrl: ''
   }
+  return { extra, cache: shouldCache(extra) }
+}
+
+function shouldCache(extra: ExtraInfo): boolean {
+  return Boolean(extra.about?.description)
 }
 
 async function descriptionFromMatchedSources(
@@ -156,10 +172,11 @@ async function findExactPCGamingWikiPage(
   })
 
   const wikitext = page.data?.parse?.wikitext?.['*']
+  const pageTitle = page.data?.parse?.title || exact.title || searchTitle
   if (!wikitext) return null
   return {
     pageid: String(exact.pageid),
-    pageTitle: page.data.parse.title || exact.title || searchTitle,
+    pageTitle,
     wikitext
   }
 }
@@ -174,15 +191,20 @@ async function findExactGogCatalogId(title: string): Promise<string> {
     headers: requestHeaders
   })
 
-  const products: Array<{ id?: string | number; title?: string }> =
-    data?.products ?? []
-  const match = products.find((product) =>
-    titlesMatch(product.title || '', title)
+  const products: Array<{
+    id?: string | number
+    title?: string
+    productType?: string
+  }> = data?.products ?? []
+  const match = products.find(
+    (product) =>
+      titlesMatch(product.title || '', title) && product.productType !== 'dlc'
   )
   return match?.id ? String(match.id) : ''
 }
 
 async function extraInfoFromGog(appName: string): Promise<ExtraInfo | null> {
+  const { libraryManagerMap } = await import('backend/storeManagers')
   const [product, gamesData] = await Promise.all([
     libraryManagerMap['gog'].getProductApi(appName, ['description']),
     libraryManagerMap['gog'].getGamesData(appName)
@@ -201,22 +223,23 @@ async function extraInfoFromGog(appName: string): Promise<ExtraInfo | null> {
       gamesData?.description ||
       ''
   )
-  const genres =
+  const productGenres =
     gamesData?._embedded?.product?.genres?.map(
       (genre: { name?: string }) => genre.name || ''
-    ) ||
-    gamesData?._embedded?.supportedOperatingSystems?.[0]?.genres ||
-    []
+    ) || []
+  const tagGenres =
+    gamesData?._embedded?.tags?.map(
+      (tag: { name?: string }) => tag.name || ''
+    ) || []
+  const genres = [...new Set([...productGenres, ...tagGenres].filter(Boolean))]
 
   return {
     about: {
       description,
       shortDescription: stripMarkup(product?.data?.description?.lead || '')
     },
-    reqs: Array.isArray(reqs) ? (reqs as Reqs[]) : [],
-    genres: Array.isArray(genres)
-      ? genres.filter((genre: string) => Boolean(genre))
-      : [],
+    reqs: Array.isArray(reqs) ? reqs : [],
+    genres,
     storeUrl: product?.data?.links?.product_card || '',
     releaseDate: gamesData?._embedded?.product?.globalReleaseDate?.substring(
       0,
@@ -232,6 +255,7 @@ async function wikipediaExtract(article: string): Promise<string> {
     )}`,
     { headers: requestHeaders }
   )
+  if (data?.type === 'disambiguation') return ''
   return stripMarkup(data?.extract || '')
 }
 
@@ -248,15 +272,8 @@ async function steamStoreDescription(
   )
   const app = data?.[steamId]
   if (!app?.success || app.data?.type !== 'game') return ''
-  if (app.data.name && !titlesMatch(app.data.name, title)) {
-    // Keep the store text when the wiki page linked this app id; the store
-    // name can include edition suffixes the library title omitted.
-    if (
-      !normalizeIncludes(app.data.name, title) &&
-      !normalizeIncludes(title, app.data.name)
-    ) {
-      return ''
-    }
+  if (app.data.name && !storeTitleCompatible(app.data.name, title)) {
+    return ''
   }
   return stripMarkup(
     app.data.about_the_game ||
@@ -276,16 +293,4 @@ async function safeLookup<T>(fn: () => Promise<T>): Promise<T | null> {
     )
     return null
   }
-}
-
-function normalizeIncludes(left: string, right: string): boolean {
-  const a = left
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-  const b = right
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-  return Boolean(a) && Boolean(b) && (a.includes(b) || b.includes(a))
 }

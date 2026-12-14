@@ -19,6 +19,8 @@ import {
 import { notify } from '../../dialog/dialog'
 import { launchGame } from 'backend/storeManagers/storeManagerCommon/games'
 import { getSideloadExtraInfo } from './extra_info'
+import { stripMarkup } from 'backend/wiki_game_info/pcgamingwiki/page_details'
+import { attachOverrides } from 'backend/game_overrides'
 import { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
 import { removePrefix } from 'backend/utils/uninstaller'
 import { removeRecentGame } from 'backend/recent_games/recent_games'
@@ -170,13 +172,15 @@ export default class SideloadGame implements Game {
   }
 
   async getExtraInfo(): Promise<ExtraInfo> {
-    const { title, description } = this.getGameInfo()
-    const extra = await getSideloadExtraInfo(title || '')
+    const info = attachOverrides(this.getGameInfo())
+    const title = info.overrides?.title || info.title || ''
+    const description = info.description
+    const extra = await getSideloadExtraInfo(title)
     if (!extra.about?.description && description) {
       return {
         ...extra,
         about: {
-          description,
+          description: stripMarkup(description),
           shortDescription: extra.about?.shortDescription || ''
         }
       }

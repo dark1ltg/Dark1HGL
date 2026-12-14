@@ -84,8 +84,15 @@ export default React.memo(function GamePage(): JSX.Element | null {
   const [showUninstallModal, setShowUninstallModal] = useState(false)
   const [wikiInfo, setWikiInfo] = useState<WikiInfo | null>(null)
 
-  const { epic, gog, gameUpdates, platform, showDialogModal, connectivity } =
-    useContext(ContextProvider)
+  const {
+    epic,
+    gog,
+    sideloadedLibrary,
+    gameUpdates,
+    platform,
+    showDialogModal,
+    connectivity
+  } = useContext(ContextProvider)
 
   const { settingsModalProps } = useGlobalState.keys('settingsModalProps')
 
@@ -181,18 +188,50 @@ export default React.memo(function GamePage(): JSX.Element | null {
     previousIsPlaying.current = isPlaying
   }, [isPlaying, appName])
 
+  const visibleTitle = gameInfo.overrides?.title || gameInfo.title
+  const hasRequirements = Boolean(extraInfo?.reqs.length)
+
   useEffect(() => {
+    setExtraInfo(null)
+    setCurrentTab('info')
+  }, [appName, runner])
+
+  useEffect(() => {
+    if (!hasRequirements && currentTab === 'requirements') {
+      setCurrentTab('info')
+    }
+  }, [hasRequirements, currentTab])
+
+  useEffect(() => {
+    let cancelled = false
     const updateGameInfo = async () => {
       if (status) {
         const newInfo = await getGameInfo(appName, runner)
+        if (cancelled) return
         if (newInfo) {
           setGameInfo(newInfo)
         }
-        setExtraInfo(await window.api.getExtraInfo(appName, runner))
+        const extra = await window.api
+          .getExtraInfo(appName, runner)
+          .catch(() => null)
+        if (cancelled) return
+        setExtraInfo(extra)
       }
     }
     updateGameInfo()
-  }, [status, gog.library, epic.library, isMoving])
+    return () => {
+      cancelled = true
+    }
+  }, [
+    status,
+    gog.library,
+    epic.library,
+    sideloadedLibrary,
+    isMoving,
+    appName,
+    runner,
+    visibleTitle
+  ])
 
   useEffect(() => {
     const updateConfig = async () => {
@@ -255,15 +294,24 @@ export default React.memo(function GamePage(): JSX.Element | null {
   ])
 
   useEffect(() => {
-    window.api.getWikiGameInfo(gameInfo.title, appName, runner).then((info) => {
-      if (
-        info &&
-        (info.applegamingwiki || info.howlongtobeat || info.pcgamingwiki)
-      ) {
-        setWikiInfo(info)
-      }
-    })
-  }, [appName])
+    let cancelled = false
+    setWikiInfo(null)
+    window.api
+      .getWikiGameInfo(visibleTitle, appName, runner)
+      .then((info) => {
+        if (cancelled) return
+        if (
+          info &&
+          (info.applegamingwiki || info.howlongtobeat || info.pcgamingwiki)
+        ) {
+          setWikiInfo(info)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [appName, runner, visibleTitle])
 
   useEffect(() => {
     // when the user clicks the Play button, we disable it so the user can't click it again
@@ -369,8 +417,6 @@ export default React.memo(function GamePage(): JSX.Element | null {
       wikiInfo?.pcgamingwiki?.opencritic.score ||
       wikiInfo?.steamInfo
 
-    const hasRequirements = extraInfo ? extraInfo.reqs.length > 0 : false
-
     let wikiLink = <></>
     if (knownFixes && knownFixes.wikiLink) {
       wikiLink = (
@@ -439,10 +485,11 @@ export default React.memo(function GamePage(): JSX.Element | null {
                       <h1 style={{ opacity: art_logo ? 0 : 1 }}>{title}</h1>
                       <Genres
                         genres={
-                          gameInfo.extra?.genres ||
-                          extraInfo?.genres ||
-                          wikiInfo?.pcgamingwiki?.genres ||
-                          []
+                          (gameInfo.extra?.genres?.length
+                            ? gameInfo.extra.genres
+                            : extraInfo?.genres?.length
+                              ? extraInfo.genres
+                              : wikiInfo?.pcgamingwiki?.genres) || []
                         }
                       />
                       <Developer gameInfo={gameInfo} />

@@ -58,6 +58,7 @@ import { readdir, lstat } from 'fs/promises'
 import { getHeroicVersion } from './utils/systeminfo/heroicVersion'
 import { backendEvents } from './backend_events'
 import { wikiGameInfoStore } from './wiki_game_info/electronStore'
+import { sideloadExtraInfoStore } from './storeManagers/sideload/extra_info_store'
 import EasyDl from 'easydl'
 
 import {
@@ -389,6 +390,7 @@ function clearCache(
   fromVersionChange = false
 ) {
   wikiGameInfoStore.clear()
+  sideloadExtraInfoStore.clear()
   if (library === 'gog' || !library) {
     GOGapiInfoCache.clear()
     GOGlibraryStore.clear()

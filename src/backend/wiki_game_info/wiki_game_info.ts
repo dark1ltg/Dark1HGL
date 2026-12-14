@@ -19,9 +19,10 @@ export async function getWikiGameInfo(game: Game): Promise<WikiInfo | null> {
 
   try {
     const title = removeSpecialcharacters(gameInfo.title)
+    const cacheKey = `${runner}:${title}`
 
     // check if we have a cached response
-    const cachedResponse = wikiGameInfoStore.get(title)
+    const cachedResponse = wikiGameInfoStore.get(cacheKey)
     if (cachedResponse) {
       logInfo(
         [`Using cached ExtraGameInfo data for ${title}`],
@@ -72,7 +73,7 @@ export async function getWikiGameInfo(game: Game): Promise<WikiInfo | null> {
       umuId
     }
 
-    wikiGameInfoStore.set(title, wikiGameInfo)
+    wikiGameInfoStore.set(cacheKey, wikiGameInfo)
 
     return wikiGameInfo
   } catch (error) {

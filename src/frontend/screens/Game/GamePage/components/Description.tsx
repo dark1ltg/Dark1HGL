@@ -6,15 +6,18 @@ const Description = () => {
   const { t } = useTranslation('gamepage')
   const { gameExtraInfo, runner } = useContext(GameContext)
 
-  const extraDescription =
-    gameExtraInfo?.about?.description ||
-    gameExtraInfo?.about?.shortDescription ||
-    ''
+  let description = ''
 
-  let description = extraDescription
-
-  if (!description && runner !== 'sideload') {
-    description = t('generic.noDescription', 'No description available')
+  if (runner === 'sideload') {
+    description =
+      gameExtraInfo?.about?.description ||
+      gameExtraInfo?.about?.shortDescription ||
+      ''
+  } else {
+    description =
+      gameExtraInfo?.about?.shortDescription ||
+      gameExtraInfo?.about?.description ||
+      t('generic.noDescription', 'No description available')
   }
 
   return <div className="summary">{description}</div>
