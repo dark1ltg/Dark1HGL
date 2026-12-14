@@ -1,6 +1,6 @@
 import { Reqs } from 'common/types'
 
-export interface PCGamingWikiPageDetails {
+interface PCGamingWikiPageDetails {
   description: string
   genres: string[]
   developers: string[]
@@ -10,7 +10,7 @@ export interface PCGamingWikiPageDetails {
   reqs: Reqs[]
 }
 
-export function normalizeTitle(title: string): string {
+function normalizeTitle(title: string): string {
   return title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
@@ -250,7 +250,7 @@ function extractTemplateField(
   return parseTemplateFields(templates[0])[field] || ''
 }
 
-export function extractNamedTemplates(
+function extractNamedTemplates(
   wikitext: string,
   templateName: string
 ): string[] {

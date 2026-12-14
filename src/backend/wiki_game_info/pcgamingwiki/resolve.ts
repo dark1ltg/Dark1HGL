@@ -10,7 +10,7 @@ const requestHeaders = {
     'Dark1HGL/2.22.5 (https://github.com/dark1ltg/Dark1HGL; sideload extra info)'
 }
 
-export interface ResolvedPCGamingWikiPage {
+interface ResolvedPCGamingWikiPage {
   pageid: string
   pageTitle: string
   wikitext: string
