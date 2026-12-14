@@ -38,7 +38,7 @@ Epic/Amazon/Wine code still exists in the tree (inherited from Heroic). **This p
 2. `chmod +x Heroic-*-linux-x86_64.AppImage`
 3. Run it
 
-**Current latest:** [2.22.5-gog.8](https://github.com/dark1ltg/Dark1HGL/releases/tag/v2.22.5-gog.8) — sideloaded Add Game titles show wiki description, genres, and system requirements when PCGamingWiki matches the title, plus everything in gog.7 (stall leftover cleanup, install/update recording, library sync, repair/semver/Linux badge fixes, library folders, queue/progress, vendored gogdl 1.3.2).
+**Current latest:** [2.22.5-gog.8](https://github.com/dark1ltg/Dark1HGL/releases/tag/v2.22.5-gog.8) — sideloaded Add Game titles show wiki description, genres, and system requirements when PCGamingWiki matches the title, and that text stays cached until Clear Cache, plus everything in gog.7 (stall leftover cleanup, install/update recording, library sync, repair/semver/Linux badge fixes, library folders, queue/progress, vendored gogdl 1.3.2).
 
 ## Development
 

@@ -10,10 +10,6 @@ Project notes: [FORK.md](FORK.md).
 
 ## Fork releases (2.22.5-gog.\*\*\*)
 
-### Unreleased
-
-- Sideload wiki description, genres, and requirements stay cached until Clear Cache, the same way GOG library metadata is kept. A partial lookup is still fetched again.
-
 ### 2.22.5-gog.8
 
 **AppImage:** [Heroic-2.22.5-gog.8-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.8/Heroic-2.22.5-gog.8-linux-x86_64.AppImage)
@@ -22,7 +18,7 @@ Project notes: [FORK.md](FORK.md).
 - GOG store text is used only when that title is a GOG game; unmatched titles stay as before
 - Lookup follows wiki redirects, accepts a missing leading “The”, and matches a packaging edition to the base game
 - Steam sequel and soundtrack-style pages are ignored
-- A cached description is reused only when requirements were found too; Clear Cache also clears this sideload extra-info cache
+- A cached description is reused only when requirements were found too; that cache stays until Clear Cache, the same way GOG library metadata is kept
 - Steam and GOG descriptions keep headings and list items on separate lines
 - GOG library-folder imports still show normal GOG description, genres, and requirements; missing GOG extra text is filled from the GOG product page with HTML stripped
 - GOG games whose API returns requirement text instead of structured rows still show Minimum/Recommended specs
