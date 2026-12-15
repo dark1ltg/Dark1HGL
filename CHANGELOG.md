@@ -10,10 +10,16 @@ Project notes: [FORK.md](FORK.md).
 
 ## Fork releases (2.22.5-gog.\*\*\*)
 
-### Unreleased
+### 2.22.5-gog.9
 
-- Sideload PCGamingWiki lookup treats punctuation and colon differences as the same title, follows redirects so a redirect and its target count as one page, and accepts a unique subtitle or edition when the imported title is the start of exactly one wiki title. Two different games, including a sequel, stay unmatched
-- A short franchise title stays unmatched when another wiki game also contains that title, a series page is not used as the game page, and a spaced compound title such as Dragon Sword Awakening can still match DragonSword: Awakening
+**AppImage:** [Heroic-2.22.5-gog.9-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.9/Heroic-2.22.5-gog.9-linux-x86_64.AppImage)
+
+- Sideload PCGamingWiki lookup treats punctuation and colon differences as the same title, follows redirects so a redirect and its target count as one page, and accepts a unique subtitle or edition when the imported title is the start of exactly one wiki title
+- A dropped apostrophe can still find the wiki page, including Baldurs Gate 3
+- A short franchise title stays unmatched when another wiki game also contains that title
+- A series page is not used as the game page
+- A spaced compound title such as Dragon Sword Awakening can still match DragonSword: Awakening
+- A shared name stays unmatched when two wiki games use it, including Prey and Tomb Raider
 
 ### 2.22.5-gog.8
 

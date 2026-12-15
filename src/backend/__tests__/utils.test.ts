@@ -57,6 +57,8 @@ describe('backend/utils.ts', () => {
       [{ target: 'v2.22.6-gog.1', base: '2.22.5-gog.9' }, true],
       [{ target: 'v2.22.5-gog.7', base: '2.22.5-gog.7' }, false],
       [{ target: 'v2.22.5-gog.8', base: '2.22.5-gog.8' }, false],
+      [{ target: 'v2.22.5-gog.9', base: '2.22.5-gog.8' }, true],
+      [{ target: 'v2.22.5-gog.8', base: '2.22.5-gog.9' }, false],
       [{ target: undefined as any, base: undefined as any }, false]
     ])
 

@@ -609,4 +609,229 @@ describe('resolvePCGamingWikiPage', () => {
     expect(resolved?.pageid).toBe('217473')
     expect(resolved?.pageTitle).toBe('DragonSword: Awakening')
   })
+
+  test('leaves Tomb Raider unmatched when two games use that name', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (_url, config) => {
+      const params = (
+        config as {
+          params?: { action?: string; titles?: string; list?: string }
+        }
+      )?.params
+      if (params?.titles === 'Tomb Raider') {
+        return {
+          data: {
+            query: {
+              redirects: [{ from: 'Tomb Raider', to: 'Tomb Raider (1996)' }],
+              pages: {
+                '3290': {
+                  pageid: 3290,
+                  ns: 0,
+                  title: 'Tomb Raider (1996)',
+                  pageprops: { title: 'Tomb Raider' }
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (params?.titles && !String(params.titles).includes('|')) {
+        return missingTitle() as never
+      }
+      if (params?.list === 'search') {
+        return {
+          data: {
+            query: {
+              search: [
+                { pageid: 69946, title: 'Tomb Raider' },
+                { pageid: 211508, title: 'Tomb Raider 10' },
+                { pageid: 7003, title: 'Tomb Raider II' }
+              ]
+            }
+          }
+        } as never
+      }
+      if (String(params?.titles || '').includes('|')) {
+        return {
+          data: {
+            query: {
+              redirects: [
+                { from: 'Tomb Raider', to: 'Tomb Raider (1996)' },
+                { from: 'Tomb Raider 10', to: 'Tomb Raider (2013)' }
+              ],
+              pages: {
+                '3290': {
+                  pageid: 3290,
+                  ns: 0,
+                  title: 'Tomb Raider (1996)',
+                  pageprops: { title: 'Tomb Raider' }
+                },
+                '3881': {
+                  pageid: 3881,
+                  ns: 0,
+                  title: 'Tomb Raider (2013)',
+                  pageprops: { title: 'Tomb Raider' }
+                },
+                '7003': {
+                  pageid: 7003,
+                  ns: 0,
+                  title: 'Tomb Raider II',
+                  pageprops: { title: 'Tomb Raider II' }
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (params?.action === 'parse') {
+        return {
+          data: {
+            parse: {
+              title: 'Tomb Raider (1996)',
+              wikitext: { '*': wikiPage }
+            }
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    await expect(resolvePCGamingWikiPage('Tomb Raider')).resolves.toBeNull()
+  })
+
+  test('leaves Prey unmatched when the 2006 and 2017 games both use that name', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (_url, config) => {
+      const params = (
+        config as {
+          params?: { action?: string; titles?: string; list?: string }
+        }
+      )?.params
+      if (params?.titles === 'Prey') {
+        return {
+          data: {
+            query: {
+              pages: {
+                '10517': {
+                  pageid: 10517,
+                  ns: 0,
+                  title: 'Prey',
+                  pageprops: { title: 'Prey' }
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (params?.titles && !String(params.titles).includes('|')) {
+        return missingTitle() as never
+      }
+      if (params?.list === 'search') {
+        return {
+          data: {
+            query: {
+              search: [
+                { pageid: 33371, title: 'Prey (2017)' },
+                { pageid: 10517, title: 'Prey' }
+              ]
+            }
+          }
+        } as never
+      }
+      if (String(params?.titles || '').includes('|')) {
+        return {
+          data: {
+            query: {
+              pages: {
+                '33371': {
+                  pageid: 33371,
+                  ns: 0,
+                  title: 'Prey (2017)',
+                  pageprops: { title: 'Prey' }
+                },
+                '10517': {
+                  pageid: 10517,
+                  ns: 0,
+                  title: 'Prey',
+                  pageprops: { title: 'Prey' }
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (params?.action === 'parse') {
+        return {
+          data: {
+            parse: { title: 'Prey', wikitext: { '*': wikiPage } }
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    await expect(resolvePCGamingWikiPage('Prey')).resolves.toBeNull()
+  })
+
+  test("finds Baldur's Gate 3 when the imported title drops the apostrophe", async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (_url, config) => {
+      const params = (
+        config as {
+          params?: {
+            action?: string
+            titles?: string
+            list?: string
+            srsearch?: string
+          }
+        }
+      )?.params
+      if (
+        params?.titles &&
+        !String(params.titles).includes('|') &&
+        params.titles !== "Baldur's Gate 3"
+      ) {
+        return missingTitle() as never
+      }
+      if (params?.list === 'search' && params.srsearch === "Baldur's Gate 3") {
+        return {
+          data: {
+            query: {
+              search: [{ pageid: 138197, title: "Baldur's Gate 3" }]
+            }
+          }
+        } as never
+      }
+      if (params?.list === 'search') {
+        return { data: { query: { search: [] } } } as never
+      }
+      if (params?.titles) {
+        return {
+          data: {
+            query: {
+              pages: {
+                '138197': {
+                  pageid: 138197,
+                  ns: 0,
+                  title: "Baldur's Gate 3"
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (params?.action === 'parse') {
+        return {
+          data: {
+            parse: {
+              title: "Baldur's Gate 3",
+              wikitext: { '*': wikiPage }
+            }
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    const resolved = await resolvePCGamingWikiPage('Baldurs Gate 3')
+    expect(resolved?.pageid).toBe('138197')
+    expect(resolved?.pageTitle).toBe("Baldur's Gate 3")
+  })
 })

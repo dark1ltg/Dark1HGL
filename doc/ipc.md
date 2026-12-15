@@ -1,4 +1,9 @@
-To add type safety to Electron's IPC system, we've made the following changes to what you'd usually see in an Electron app:
+Dark1HGL uses the same typed Electron IPC path as the current Heroic code.
 
-- Since `contextIsolation` is turned on, you cannot simply use `ipcRenderer.send`/`ipcRenderer.invoke` in the frontend to make IPC calls to the backend. Instead, we define a helper function for each IPC channel in `src/backend/api/`, which will be injected into the frontend on load. It'll then be available as `window.api.yourFunction`. See [Context Isolation](https://www.electronjs.org/docs/latest/tutorial/context-isolation) for more details
-- To make sure that the parameters passed to & value returned from the callback of an `ipcMain.on`/`ipcMain.handle` call are correct, every IPC channel has to be defined in `src/common/typedefs/ipcBridge.d.ts` (adding new channels either to `SyncIPCFunctions` or `AsyncIPCFunctions`). This will also result in your callback's parameters automatically getting type annotations, and your helper function in `src/backend/api/` getting type-checked as well
+- `contextIsolation` is on, so the frontend does not call `ipcRenderer` directly. Each channel is exposed on `window.api`.
+- Channel types live in `src/common/types/ipc.ts`: `SyncIPCFunctions` for fire-and-forget calls, `AsyncIPCFunctions` for request/response calls, and `FrontendMessages` for backend-to-frontend pushes.
+- The backend registers handlers with `addHandler()`, `addListener()`, or `sendFrontendMessage()` from `src/backend/ipc.ts`.
+- The preload side exposes those channels from `src/preload/api/` with `makeHandlerInvoker()`, `makeListenerCaller()`, and `frontendListenerSlot()` in `src/preload/ipc.ts`.
+- Frontend code calls `window.api.yourFunction()`.
+
+See [Context Isolation](https://www.electronjs.org/docs/latest/tutorial/context-isolation).

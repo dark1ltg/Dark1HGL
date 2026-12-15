@@ -26,7 +26,9 @@ export async function resolvePCGamingWikiPage(
 
   for (const candidate of lookupTitles(trimmed)) {
     const resolved = await resolveTitleQuery(candidate)
-    if (resolved) return resolved
+    if (!resolved) continue
+    if (await anotherGameUsesName(trimmed, resolved.pageid)) return null
+    return resolved
   }
 
   const searched = await resolveSearchTitle(trimmed)
@@ -84,7 +86,7 @@ async function resolveTitleQuery(
       ns?: number
       title?: string
       missing?: string
-      pageprops?: { disambiguation?: string }
+      pageprops?: { disambiguation?: string; title?: string }
     }
   > = data?.query?.pages ?? {}
   const page = Object.values(pages).find(
@@ -119,7 +121,13 @@ interface SearchHit {
 }
 
 async function searchHits(searchTitle: string): Promise<SearchHit[]> {
-  for (const query of searchQueries(searchTitle)) {
+  const plainQueries = searchQueries(searchTitle)
+  const queries = [
+    plainQueries[0],
+    ...apostropheQueries(searchTitle),
+    ...plainQueries.slice(1)
+  ].filter((query): query is string => Boolean(query))
+  for (const query of queries) {
     const { data } = await axiosClient.get(
       'https://www.pcgamingwiki.com/w/api.php',
       {
@@ -139,6 +147,63 @@ async function searchHits(searchTitle: string): Promise<SearchHit[]> {
     if (hits.length) return hits
   }
   return []
+}
+
+function apostropheQueries(title: string): string[] {
+  const tokens = title.trim().split(/\s+/).filter(Boolean)
+  const queries: string[] = []
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index]
+    if (!/^[A-Za-z]{3,}s$/.test(token) || /ss$/i.test(token)) continue
+    const next = [...tokens]
+    next[index] = `${token.slice(0, -1)}'s`
+    queries.push(next.join(' '))
+  }
+  return queries
+}
+
+async function anotherGameUsesName(
+  libraryTitle: string,
+  pageid: string
+): Promise<boolean> {
+  try {
+    const hits = await searchHits(libraryTitle)
+    if (!hits.length) return false
+    const pages = await canonicalizeSearchHits(hits)
+    return pages.some(
+      (page) =>
+        page.pageid !== pageid && pageUsesLibraryName(page, libraryTitle)
+    )
+  } catch {
+    return false
+  }
+}
+
+function pageUsesLibraryName(
+  page: CanonicalWikiPage,
+  libraryTitle: string
+): boolean {
+  const names = [page.searchTitle, page.pageTitle, page.displayTitle]
+  if (names.some((name) => name && titlesMatch(name, libraryTitle))) return true
+
+  const pageTitle = withoutLeadingThe(
+    page.pageTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+  )
+  const library = withoutLeadingThe(
+    libraryTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+  )
+  if (!pageTitle.startsWith(`${library} `)) return false
+  return /^\d{4}$/.test(pageTitle.slice(library.length).trim())
+}
+
+function withoutLeadingThe(title: string): string {
+  return title.startsWith('the ') ? title.slice(4) : title
 }
 
 function searchQueries(title: string): string[] {
@@ -164,6 +229,7 @@ interface CanonicalWikiPage {
   pageid: string
   pageTitle: string
   searchTitle: string
+  displayTitle: string
 }
 
 async function canonicalizeSearchHits(
@@ -210,7 +276,7 @@ async function canonicalizeSearchHits(
       ns?: number
       title?: string
       missing?: string
-      pageprops?: { disambiguation?: string }
+      pageprops?: { disambiguation?: string; title?: string }
     }
   > = data?.query?.pages ?? {}
   const pagesByTitle = new Map(
@@ -259,7 +325,8 @@ async function canonicalizeSearchHits(
     canonical.push({
       pageid,
       pageTitle: page.title || canonicalTitle,
-      searchTitle
+      searchTitle,
+      displayTitle: page.pageprops?.title || ''
     })
   }
   return canonical
@@ -273,11 +340,7 @@ function chooseUniqueSearchPage(
   pages: CanonicalWikiPage[],
   libraryTitle: string
 ): CanonicalWikiPage | null {
-  const exact = pages.filter(
-    (page) =>
-      titlesMatch(page.searchTitle, libraryTitle) ||
-      titlesMatch(page.pageTitle, libraryTitle)
-  )
+  const exact = pages.filter((page) => pageUsesLibraryName(page, libraryTitle))
   if (exact.length === 1) return exact[0]
   if (exact.length > 1) return null
 
