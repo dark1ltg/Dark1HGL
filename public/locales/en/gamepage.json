@@ -266,9 +266,6 @@
         "winecrossoverbottle": "CrossOver Bottle"
     },
     "sideload": {
-        "field": {
-            "title": "Title"
-        },
         "images": {
             "summary": "Images"
         },
@@ -290,6 +287,16 @@
             "title": "Add a title to your Game/App",
             "url": "Paste the Game URL here",
             "useragent": "Write a custom user agent here to be used on this browser app/game"
+        },
+        "store": {
+            "clear": "Clear",
+            "details-failed": "Could not load that game.",
+            "failed": "Store search failed.",
+            "help": "Search Steam and GOG with the title above, then choose the game. The chosen game supplies the description, images, and system requirements.",
+            "need-title": "Enter a title to search.",
+            "none": "No Steam or GOG games found.",
+            "search": "Search stores",
+            "summary": "Store details"
         }
     },
     "specs": {
