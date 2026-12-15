@@ -169,6 +169,23 @@ export interface ExtraInfo {
   genres?: string[]
 }
 
+export interface SideloadStoreHit {
+  store: 'steam' | 'gog'
+  id: string
+  title: string
+  image: string
+}
+
+export interface SideloadStoreDetails {
+  store: 'steam' | 'gog'
+  id: string
+  title: string
+  description: string
+  artSquare: string
+  artCover: string
+  extra: ExtraInfo
+}
+
 export type GameConfigVersion = 'auto' | 'v0' | 'v0.1'
 
 export type GOGAchievement = {
@@ -223,6 +240,8 @@ export interface GameInfo {
   dlcList?: GameMetadataInner[]
   customUserAgent?: string
   launchFullScreen?: boolean
+  sideloadStore?: 'steam' | 'gog'
+  sideloadStoreId?: string
   overrides?: {
     title?: string
     art_cover?: string

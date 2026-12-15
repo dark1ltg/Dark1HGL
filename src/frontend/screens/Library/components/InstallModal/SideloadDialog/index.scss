@@ -119,4 +119,52 @@
       gap: var(--space-md);
     }
   }
+
+  .storePickerHelp,
+  .storePickerSelected,
+  .storePickerError {
+    margin: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  .storePickerResults {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 280px;
+    overflow-y: auto;
+
+    li,
+    button,
+    span {
+      margin: 0;
+      padding: 0;
+    }
+
+    button {
+      display: grid;
+      grid-template-columns: 72px 1fr;
+      align-items: center;
+      gap: var(--space-sm);
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      color: inherit;
+      cursor: pointer;
+      padding: var(--space-xs);
+    }
+
+    img {
+      width: 72px;
+      height: 40px;
+      object-fit: cover;
+      display: block;
+    }
+
+    strong {
+      display: block;
+      font-size: var(--font-size-xs);
+    }
+  }
 }

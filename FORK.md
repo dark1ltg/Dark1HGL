@@ -30,8 +30,8 @@ Not an official Heroic release channel. Upstream Discord / Patreon / Flathub do 
 - Prefer Proton-CachyOS → Proton-GE → other Proton over system Wine for new imports
 - False “New Version Available” badge fixed when import omitted build checksum
 - Imported GOG games keep GOG description, genres, and system requirements
-- Sideloaded Add Game titles show description, genres, and Minimum/Recommended requirements from a unique GOG catalog match, otherwise from a unique Steam store match. Punctuation differences, a missing apostrophe, a packaging edition, and a publisher prefix can still match. A sequel, DLC, soundtrack, or a name that fits more than one Steam game stays unmatched
-- Those sideload store details stay cached until Clear Cache. A lookup that is missing the description or the requirements is fetched again
+- Add Game has a Store details menu under the title. Searching uses the typed title against Steam and GOG and lists the matching games so a version can be chosen, including separate Skyrim editions. The chosen game fills the title, images, description, genres, and Minimum/Recommended requirements
+- Those chosen store details stay cached until Clear Cache. A lookup that is missing the description or the requirements is fetched again
 
 ### Download queue & GOG updates
 

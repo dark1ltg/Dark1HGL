@@ -50,9 +50,7 @@ function InstallModal({ appName, runner, gameInfo = null }: Props) {
   const [wineVersion, setWineVersion] = useState<WineInstallation>()
   const [wineVersionList, setWineVersionList] = useState<WineInstallation[]>([])
   const [crossoverBottle, setCrossoverBottle] = useState('')
-  const [sideloadTitle, setSideloadTitle] = useState(
-    t('sideload.field.title', 'Title')
-  )
+  const [sideloadTitle, setSideloadTitle] = useState('')
 
   const isLinuxNative = Boolean(gameInfo?.is_linux_native)
   const isMacNative = Boolean(gameInfo?.is_mac_native)

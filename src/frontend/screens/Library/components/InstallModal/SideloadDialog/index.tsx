@@ -29,6 +29,8 @@ import axios from 'axios'
 import { NavLink, useNavigate } from 'react-router-dom'
 import TextInputWithIconField from 'frontend/components/UI/TextInputWithIconField'
 import Folder from '@mui/icons-material/Folder'
+import StorePicker from './StorePicker'
+import { SideloadStoreDetails, SideloadStoreHit } from 'common/types'
 
 type Props = {
   availablePlatforms: AvailablePlatforms
@@ -70,6 +72,12 @@ export default function SideloadDialog({
   const [addingApp, setAddingApp] = useState(false)
   const [sgdbTarget, setSgdbTarget] = useState<'cover' | 'square' | null>(null)
   const [hasSgdbKey, setHasSgdbKey] = useState(false)
+  const [description, setDescription] = useState('')
+  const [sideloadStore, setSideloadStore] = useState<
+    'steam' | 'gog' | undefined
+  >()
+  const [sideloadStoreId, setSideloadStoreId] = useState('')
+  const [selectedStoreLabel, setSelectedStoreLabel] = useState('')
   const editMode = Boolean(appName)
 
   const { refreshLibrary, platform } = useContext(ContextProvider)
@@ -102,7 +110,10 @@ export default function SideloadDialog({
           title,
           browserUrl,
           customUserAgent,
-          launchFullScreen
+          launchFullScreen,
+          description,
+          sideloadStore,
+          sideloadStoreId
         } = info
 
         if (executable && platform) {
@@ -125,6 +136,14 @@ export default function SideloadDialog({
         setTitle(title)
         setImageUrl(art_square || '')
         setHeroUrl(art_cover && art_cover !== art_square ? art_cover : '')
+        setDescription(description || '')
+        setSideloadStore(sideloadStore)
+        setSideloadStoreId(sideloadStoreId || '')
+        if (sideloadStore && sideloadStoreId) {
+          setSelectedStoreLabel(
+            `${sideloadStore === 'gog' ? 'GOG' : 'Steam'}: ${title}`
+          )
+        }
       })
     } else {
       setApp_name(short.generate().toString())
@@ -195,7 +214,10 @@ export default function SideloadDialog({
       canRunOffline: true,
       browserUrl: gameUrl,
       customUserAgent,
-      launchFullScreen
+      launchFullScreen,
+      description,
+      sideloadStore,
+      sideloadStoreId
     })
 
     if (!editMode) {
@@ -416,7 +438,38 @@ export default function SideloadDialog({
                   onBlur={async () => searchImage()}
                   htmlId="sideload-title"
                   value={title}
-                  maxLength={40}
+                  maxLength={120}
+                />
+                <StorePicker
+                  title={title}
+                  selectedLabel={selectedStoreLabel}
+                  onSelect={(
+                    details: SideloadStoreDetails,
+                    hit: SideloadStoreHit
+                  ) => {
+                    const nextTitle = removeSpecialcharacters(
+                      details.title || hit.title
+                    )
+                    if (nextTitle) setTitle(nextTitle)
+                    setDescription(details.description)
+                    setSideloadStore(details.store)
+                    setSideloadStoreId(details.id)
+                    setSelectedStoreLabel(
+                      `${details.store === 'gog' ? 'GOG' : 'Steam'}: ${
+                        details.title || hit.title
+                      }`
+                    )
+                    const square = details.artSquare || hit.image
+                    const cover = details.artCover || hit.image
+                    if (square) setImageUrl(square)
+                    if (cover) setHeroUrl(cover)
+                  }}
+                  onClear={() => {
+                    setSideloadStore(undefined)
+                    setSideloadStoreId('')
+                    setSelectedStoreLabel('')
+                    setDescription('')
+                  }}
                 />
                 <details className="advancedFields">
                   <summary>{t('sideload.images.summary', 'Images')}</summary>

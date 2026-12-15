@@ -12,8 +12,8 @@ Project notes: [FORK.md](FORK.md).
 
 ### Unreleased
 
-- Sideloaded Add Game details come from a unique GOG catalog title, then a unique Steam store title. PCGamingWiki is no longer used for that lookup
-- Steam details include the store description, genres, and Minimum/Recommended PC requirements. A title stays unmatched when Steam has no single game for that name, including a sequel, DLC, or a longer name that only ends with the title
+- Add Game has a Store details menu under the title. It searches Steam and GOG for the typed title and lists the matching games so one can be chosen, including separate versions of the same game
+- The chosen game fills the title, images, description, genres, and Minimum/Recommended PC requirements. Sideload details are no longer guessed from the title alone
 
 ### 2.22.5-gog.9
 

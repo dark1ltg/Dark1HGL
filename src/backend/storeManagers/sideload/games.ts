@@ -18,7 +18,7 @@ import {
 } from '../../shortcuts/shortcuts/shortcuts'
 import { notify } from '../../dialog/dialog'
 import { launchGame } from 'backend/storeManagers/storeManagerCommon/games'
-import { getSideloadExtraInfo } from './extra_info'
+import { getSelectedSideloadExtraInfo } from './store_search'
 import { stripMarkup } from 'backend/wiki_game_info/pcgamingwiki/page_details'
 import { attachOverrides } from 'backend/game_overrides'
 import { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
@@ -173,9 +173,19 @@ export default class SideloadGame implements Game {
 
   async getExtraInfo(): Promise<ExtraInfo> {
     const info = attachOverrides(this.getGameInfo())
-    const title = info.overrides?.title || info.title || ''
     const description = info.description
-    const extra = await getSideloadExtraInfo(title, this.id)
+    const extra =
+      info.sideloadStore && info.sideloadStoreId
+        ? await getSelectedSideloadExtraInfo(
+            info.sideloadStore,
+            info.sideloadStoreId,
+            this.id
+          )
+        : {
+            about: { description: '', shortDescription: '' },
+            reqs: [],
+            storeUrl: ''
+          }
     if (!extra.about?.description && description) {
       return {
         ...extra,

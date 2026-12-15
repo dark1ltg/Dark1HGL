@@ -29,6 +29,8 @@ import type {
   RecentGame,
   Release,
   Runner,
+  SideloadStoreDetails,
+  SideloadStoreHit,
   RunnerCommandStub,
   RuntimeName,
   RunWineCommandArgs,
@@ -192,6 +194,11 @@ interface AsyncIPCFunctions {
     lang?: string
   ) => Promise<GameAchievement[]>
   getExtraInfo: (appName: string, runner: Runner) => Promise<ExtraInfo | null>
+  searchSideloadStores: (title: string) => Promise<SideloadStoreHit[]>
+  getSideloadStoreDetails: (args: {
+    store: 'steam' | 'gog'
+    id: string
+  }) => Promise<SideloadStoreDetails | null>
   getGameSettings: (
     appName: string,
     runner: Runner
