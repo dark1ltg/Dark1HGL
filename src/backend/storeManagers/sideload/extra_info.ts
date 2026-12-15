@@ -1,15 +1,13 @@
 import { logError, logInfo, LogPrefix } from 'backend/logger'
 import { axiosClient } from 'backend/utils'
 import { isLinux, isMac } from 'backend/constants/environment'
-import { ExtraInfo } from 'common/types'
+import { ExtraInfo, Reqs } from 'common/types'
 import {
-  parsePCGamingWikiPageDetails,
-  storeTitleCompatible,
+  stripEditionSuffix,
   stripMarkup,
   titlesCompatibleForLookup,
   titlesMatch
 } from 'backend/wiki_game_info/pcgamingwiki/page_details'
-import { resolvePCGamingWikiPage } from 'backend/wiki_game_info/pcgamingwiki/resolve'
 import { sideloadExtraInfoStore } from './extra_info_store'
 
 const emptyExtraInfo: ExtraInfo = {
@@ -80,74 +78,24 @@ async function loadSideloadExtraInfo(
 async function lookupSideloadExtraInfo(
   title: string
 ): Promise<{ extra: ExtraInfo; cache: boolean }> {
-  const wikiPage = await safeLookup(() => resolvePCGamingWikiPage(title))
-  const wiki = wikiPage ? parsePCGamingWikiPageDetails(wikiPage.wikitext) : null
-  const wikiPageTitle = wikiPage?.pageTitle || title
-
-  const gogId =
-    wiki?.gogId || (await safeLookup(() => findExactGogCatalogId(title))) || ''
+  const gogId = (await safeLookup(() => findExactGogCatalogId(title))) || ''
   if (gogId) {
     const gogExtra = await safeLookup(() => extraInfoFromGog(gogId))
     if (gogExtra) {
-      const description =
-        gogExtra.about?.description ||
-        (await descriptionFromMatchedSources(wiki, title, wikiPageTitle))
-      const extra: ExtraInfo = {
-        ...gogExtra,
-        genres: gogExtra.genres?.length ? gogExtra.genres : wiki?.genres,
-        about: {
-          description,
-          shortDescription: gogExtra.about?.shortDescription || ''
-        },
-        reqs: gogExtra.reqs.length ? gogExtra.reqs : wiki?.reqs || []
-      }
-      return { extra, cache: shouldCache(extra) }
+      return { extra: gogExtra, cache: shouldCache(gogExtra) }
     }
   }
 
-  if (!wiki) return { extra: emptyExtraInfo, cache: false }
+  const steamId = await safeLookup(() => findUniqueSteamAppId(title))
+  if (!steamId) return { extra: emptyExtraInfo, cache: false }
 
-  const description = await descriptionFromMatchedSources(
-    wiki,
-    title,
-    wikiPageTitle
-  )
-  const extra: ExtraInfo = {
-    about: {
-      description,
-      shortDescription: ''
-    },
-    reqs: wiki.reqs,
-    genres: wiki.genres,
-    storeUrl: ''
-  }
-  return { extra, cache: shouldCache(extra) }
+  const steamExtra = await safeLookup(() => extraInfoFromSteam(steamId, title))
+  if (!steamExtra) return { extra: emptyExtraInfo, cache: false }
+  return { extra: steamExtra, cache: shouldCache(steamExtra) }
 }
 
 function shouldCache(extra: ExtraInfo): boolean {
   return Boolean(extra.about?.description && extra.reqs.length)
-}
-
-async function descriptionFromMatchedSources(
-  wiki: ReturnType<typeof parsePCGamingWikiPageDetails> | null,
-  title: string,
-  wikiPageTitle: string
-): Promise<string> {
-  if (wiki?.description) return wiki.description
-
-  if (wiki?.steamId) {
-    const steam = await safeLookup(() =>
-      steamStoreDescription(wiki.steamId, title, wikiPageTitle)
-    )
-    if (steam) return steam
-  }
-
-  if (wiki?.wikipedia) {
-    const wikipedia = await safeLookup(() => wikipediaExtract(wiki.wikipedia))
-    if (wikipedia) return wikipedia
-  }
-
-  return ''
 }
 
 async function findExactGogCatalogId(title: string): Promise<string> {
@@ -226,22 +174,85 @@ async function extraInfoFromGog(appName: string): Promise<ExtraInfo | null> {
   }
 }
 
-async function wikipediaExtract(article: string): Promise<string> {
-  const { data } = await axiosClient.get(
-    `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
-      article.replaceAll(' ', '_')
-    )}`,
-    { headers: requestHeaders }
-  )
-  if (data?.type === 'disambiguation') return ''
-  return stripMarkup(data?.extract || '')
+interface SteamSearchItem {
+  type?: string
+  name?: string
+  id?: number
 }
 
-async function steamStoreDescription(
+async function findUniqueSteamAppId(title: string): Promise<string> {
+  const direct = await uniqueSteamMatch(title)
+  if (direct) return direct
+
+  const base = stripEditionSuffix(title)
+  if (base && base !== title) return uniqueSteamMatch(base)
+  return ''
+}
+
+async function uniqueSteamMatch(title: string): Promise<string> {
+  const { data } = await axiosClient.get(
+    'https://store.steampowered.com/api/storesearch/',
+    {
+      params: { term: title, l: 'english', cc: 'US' },
+      headers: requestHeaders
+    }
+  )
+  const items: SteamSearchItem[] = data?.items ?? []
+  const games = items.filter(
+    (item) =>
+      item.id &&
+      item.name &&
+      item.type === 'app' &&
+      !isSteamExtra(item.name, title)
+  )
+
+  const exact = games.filter((item) => titlesMatch(item.name || '', title))
+  if (exact.length === 1) return String(exact[0].id)
+  if (exact.length > 1) return ''
+
+  const compatible = games.filter((item) =>
+    titlesCompatibleForLookup(item.name || '', title)
+  )
+  if (compatible.length === 1) return String(compatible[0].id)
+  if (compatible.length > 1) return ''
+
+  const owned = games.filter((item) =>
+    steamNameHasOwnerPrefix(item.name || '', title)
+  )
+  if (owned.length === 1) return String(owned[0].id)
+  return ''
+}
+
+function isSteamExtra(storeName: string, libraryTitle: string): boolean {
+  const store = normalizeSteamName(storeName)
+  const library = normalizeSteamName(libraryTitle)
+  const extras = ['dlc', 'demo', 'soundtrack', 'toolkit']
+  return extras.some((word) => store.includes(word) && !library.includes(word))
+}
+
+function steamNameHasOwnerPrefix(
+  storeName: string,
+  libraryTitle: string
+): boolean {
+  const store = normalizeSteamName(storeName)
+  const library = normalizeSteamName(libraryTitle)
+  if (!store || !library || store === library) return false
+  if (!store.endsWith(` ${library}`)) return false
+  const prefix = store.slice(0, store.length - library.length).trim()
+  return /^[a-z0-9]+(?: [a-z0-9]+){0,2} s$/.test(prefix)
+}
+
+function normalizeSteamName(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+async function extraInfoFromSteam(
   steamId: string,
-  title: string,
-  wikiPageTitle: string
-): Promise<string> {
+  title: string
+): Promise<ExtraInfo | null> {
   const { data } = await axiosClient.get(
     'https://store.steampowered.com/api/appdetails',
     {
@@ -250,21 +261,68 @@ async function steamStoreDescription(
     }
   )
   const app = data?.[steamId]
-  if (!app?.success || app.data?.type !== 'game') return ''
+  if (!app?.success || app.data?.type !== 'game') return null
+  const storeName = app.data.name || ''
   if (
-    app.data.name &&
-    !storeTitleCompatible(app.data.name, title) &&
-    !titlesMatch(app.data.name, wikiPageTitle) &&
-    !storeTitleCompatible(app.data.name, wikiPageTitle)
+    storeName &&
+    !titlesMatch(storeName, title) &&
+    !titlesCompatibleForLookup(storeName, title) &&
+    !steamNameHasOwnerPrefix(storeName, title) &&
+    !titlesMatch(storeName, stripEditionSuffix(title)) &&
+    !steamNameHasOwnerPrefix(storeName, stripEditionSuffix(title))
   ) {
-    return ''
+    return null
   }
-  return stripMarkup(
+
+  const description = stripMarkup(
     app.data.about_the_game ||
       app.data.detailed_description ||
       app.data.short_description ||
       ''
   )
+  const genres = (app.data.genres || [])
+    .map((genre: { description?: string }) => genre.description || '')
+    .filter(Boolean)
+
+  return {
+    about: {
+      description,
+      shortDescription: stripMarkup(app.data.short_description || '')
+    },
+    reqs: reqsFromSteam(app.data.pc_requirements),
+    genres,
+    storeUrl: `https://store.steampowered.com/app/${steamId}`
+  }
+}
+
+function reqsFromSteam(
+  requirements: { minimum?: string; recommended?: string } | undefined
+): Reqs[] {
+  if (!requirements) return []
+  const minimum = parseSteamReqBlock(requirements.minimum || '')
+  const recommended = parseSteamReqBlock(requirements.recommended || '')
+  return ['OS', 'Processor', 'Memory', 'Graphics', 'Storage']
+    .map((title) => {
+      const min = minimum[title] || ''
+      const rec = recommended[title] || ''
+      if (!min && !rec) return null
+      return { title, minimum: min, recommended: rec }
+    })
+    .filter((row): row is Reqs => Boolean(row))
+}
+
+function parseSteamReqBlock(html: string): Record<string, string> {
+  const fields: Record<string, string> = {}
+  for (const line of stripMarkup(html).split('\n')) {
+    const match = line
+      .trim()
+      .match(/^(OS|Processor|Memory|Graphics|Storage)\s*\*?\s*:\s*(.+)$/i)
+    if (!match) continue
+    const raw = match[1].toLowerCase()
+    const key = raw === 'os' ? 'OS' : raw[0].toUpperCase() + raw.slice(1)
+    fields[key] = match[2].trim()
+  }
+  return fields
 }
 
 async function safeLookup<T>(fn: () => Promise<T>): Promise<T | null> {

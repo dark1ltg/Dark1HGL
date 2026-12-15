@@ -10,6 +10,11 @@ Project notes: [FORK.md](FORK.md).
 
 ## Fork releases (2.22.5-gog.\*\*\*)
 
+### Unreleased
+
+- Sideloaded Add Game details come from a unique GOG catalog title, then a unique Steam store title. PCGamingWiki is no longer used for that lookup
+- Steam details include the store description, genres, and Minimum/Recommended PC requirements. A title stays unmatched when Steam has no single game for that name, including a sequel, DLC, or a longer name that only ends with the title
+
 ### 2.22.5-gog.9
 
 **AppImage:** [Heroic-2.22.5-gog.9-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.9/Heroic-2.22.5-gog.9-linux-x86_64.AppImage)

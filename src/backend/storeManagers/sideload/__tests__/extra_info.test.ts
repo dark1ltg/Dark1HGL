@@ -44,29 +44,28 @@ jest.mock('backend/storeManagers', () => ({
   }
 }))
 
-const wikiPage = `{{Infobox game
-{{Infobox game/row/taxonomy/genres | Action, RPG }}
-|steam appid = 1145360
-|gogcom id =
-|wikipedia = Hades (video game)
-}}
-{{Introduction
-|introduction =
-}}
-{{System requirements
-|OSfamily = Windows
-|minOS = 7 SP1
-|minCPU = 2.4 GHz Dual Core
-|minRAM = 4 GB
-|minHD = 15 GB
-|minVRAM = 1 GB
-|minDX = 10
-|recCPU = 3.0 GHz Dual Core
-|recRAM = 8 GB
-|recHD = 20 GB
-|recVRAM = 2 GB
-}}
-`
+const steamRequirements = {
+  minimum:
+    '<strong>Minimum:</strong><br><ul class="bb_ul"><li><strong>OS:</strong> Windows 10<br></li><li><strong>Processor:</strong> Dual Core<br></li><li><strong>Memory:</strong> 4 GB RAM<br></li><li><strong>Graphics:</strong> GTX 660<br></li><li><strong>Storage:</strong> 15 GB<br></li></ul>',
+  recommended:
+    '<strong>Recommended:</strong><br><ul class="bb_ul"><li><strong>OS:</strong> Windows 11<br></li><li><strong>Processor:</strong> Quad Core<br></li><li><strong>Memory:</strong> 8 GB RAM<br></li><li><strong>Graphics:</strong> GTX 970<br></li><li><strong>Storage:</strong> 20 GB<br></li></ul>'
+}
+
+function steamGame(id: string, name: string, description: string) {
+  return {
+    [id]: {
+      success: true,
+      data: {
+        type: 'game',
+        name,
+        about_the_game: description,
+        short_description: description,
+        genres: [{ description: 'Action' }, { description: 'RPG' }],
+        pc_requirements: steamRequirements
+      }
+    }
+  }
+}
 
 describe('getSideloadExtraInfo', () => {
   const gog = libraryManagerMap.gog as unknown as {
@@ -83,57 +82,30 @@ describe('getSideloadExtraInfo', () => {
     gog.createReqsArray.mockReset()
   })
 
-  test('fills wiki requirements and a Wikipedia description for a non-GOG title', async () => {
-    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
+  test('fills Steam description, genres, and requirements for a unique Steam title', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (url) => {
       const href = String(url)
-      const params = (
-        config as { params?: { action?: string; titles?: string } }
-      )?.params
-      const action = params?.action
-      if (href.includes('pcgamingwiki.com') && params?.titles === 'Hades') {
-        return {
-          data: { query: { pages: { '1': { pageid: 1, title: 'Hades' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.titles) {
-        return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && action === 'query') {
-        return {
-          data: { query: { search: [{ pageid: 1, title: 'Hades' }] } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && action === 'parse') {
-        return {
-          data: { parse: { title: 'Hades', wikitext: { '*': wikiPage } } }
-        } as never
-      }
       if (href.includes('catalog.gog.com')) {
         return { data: { products: [] } } as never
       }
-      if (href.includes('steampowered.com')) {
+      if (href.includes('storesearch')) {
         return {
           data: {
-            '1145360': {
-              success: true,
-              data: {
-                type: 'game',
-                name: 'Hades',
-                about_the_game:
-                  'Hades is a rogue-like dungeon crawler from Supergiant Games.'
-              }
-            }
+            items: [
+              { type: 'app', name: 'Hades II', id: 1145350 },
+              { type: 'app', name: 'Hades', id: 1145360 },
+              { type: 'app', name: 'Hades Original Soundtrack', id: 1206340 }
+            ]
           }
         } as never
       }
-      if (href.includes('wikipedia.org')) {
+      if (href.includes('appdetails')) {
         return {
-          data: {
-            extract:
-              'Hades is a 2020 roguelike action role-playing game developed and published by Supergiant Games.'
-          }
+          data: steamGame(
+            '1145360',
+            'Hades',
+            'Hades is a rogue-like dungeon crawler from Supergiant Games.'
+          )
         } as never
       }
       return { data: {} } as never
@@ -144,48 +116,108 @@ describe('getSideloadExtraInfo', () => {
     expect(extra.genres).toEqual(['Action', 'RPG'])
     expect(extra.reqs[0]).toEqual({
       title: 'OS',
-      minimum: '7 SP1',
-      recommended: ''
+      minimum: 'Windows 10',
+      recommended: 'Windows 11'
     })
+    expect(extra.storeUrl).toBe('https://store.steampowered.com/app/1145360')
     expect(gog.getProductApi).not.toHaveBeenCalled()
   })
 
-  test('leaves extra info empty when the wiki title does not match', async () => {
+  test('matches a dropped apostrophe and a publisher prefix on Steam', async () => {
     jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
       const href = String(url)
-      const params = (
-        config as { params?: { action?: string; titles?: string } }
-      )?.params
-      const action = params?.action
-      if (
-        href.includes('pcgamingwiki.com') &&
-        params?.titles === 'Something Else'
-      ) {
+      const term = (config as { params?: { term?: string } })?.params?.term
+      if (href.includes('catalog.gog.com')) {
+        return { data: { products: [] } } as never
+      }
+      if (href.includes('storesearch') && term === 'Civilization VI') {
         return {
           data: {
-            query: { pages: { '9': { pageid: 9, title: 'Something Else' } } }
+            items: [
+              { type: 'app', name: 'Sid Meier’s Civilization® VI', id: 289070 },
+              {
+                type: 'app',
+                name: "Sid Meier's Civilization VII",
+                id: 1295660
+              },
+              {
+                type: 'app',
+                name: "Sid Meier's Civilization® VI: Gathering Storm",
+                id: 947510
+              }
+            ]
           }
         } as never
       }
-      if (href.includes('pcgamingwiki.com') && params?.titles) {
+      if (href.includes('storesearch') && term === 'Baldurs Gate 3') {
         return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
+          data: {
+            items: [
+              { type: 'app', name: "Baldur's Gate 3", id: 1086940 },
+              {
+                type: 'app',
+                name: "Baldur's Gate 3 - Digital Deluxe Edition DLC",
+                id: 2378500
+              }
+            ]
+          }
         } as never
       }
-      if (href.includes('pcgamingwiki.com') && action === 'query') {
+      if (href.includes('appdetails')) {
+        const appids = (config as { params?: { appids?: string } })?.params
+          ?.appids
+        if (appids === '289070') {
+          return {
+            data: steamGame(
+              '289070',
+              'Sid Meier’s Civilization® VI',
+              'Civilization VI is a turn-based strategy game.'
+            )
+          } as never
+        }
         return {
-          data: { query: { search: [{ pageid: 9, title: 'Something Else' }] } }
-        } as never
-      }
-      if (href.includes('catalog.gog.com')) {
-        return {
-          data: { products: [{ id: '1', title: 'Unrelated Game' }] }
+          data: steamGame(
+            '1086940',
+            "Baldur's Gate 3",
+            "Baldur's Gate 3 is a role-playing game."
+          )
         } as never
       }
       return { data: {} } as never
     })
 
-    const extra = await getSideloadExtraInfo('My Homebrew Game')
+    const civ = await getSideloadExtraInfo('Civilization VI')
+    expect(civ.about?.description).toContain('turn-based strategy')
+    const baldur = await getSideloadExtraInfo('Baldurs Gate 3')
+    expect(baldur.about?.description).toContain('role-playing game')
+  })
+
+  test('leaves extra info empty when Steam has no unique game', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (url) => {
+      const href = String(url)
+      if (href.includes('catalog.gog.com')) {
+        return {
+          data: { products: [{ id: '1', title: 'Unrelated Game' }] }
+        } as never
+      }
+      if (href.includes('storesearch')) {
+        return {
+          data: {
+            items: [
+              { type: 'app', name: 'DEAD OR ALIVE 6 Last Round', id: 4144680 },
+              {
+                type: 'app',
+                name: 'DEAD OR ALIVE 5 Last Round: Core Fighters',
+                id: 311730
+              }
+            ]
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    const extra = await getSideloadExtraInfo('Dead or Alive')
     expect(extra).toEqual({
       about: { description: '', shortDescription: '' },
       reqs: [],
@@ -193,253 +225,76 @@ describe('getSideloadExtraInfo', () => {
     })
   })
 
-  test('does not use a Steam sequel page for a shorter title', async () => {
-    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
+  test('does not use a Steam sequel for a shorter title', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (url) => {
       const href = String(url)
-      const params = (
-        config as { params?: { action?: string; titles?: string } }
-      )?.params
-      const action = params?.action
-      if (href.includes('pcgamingwiki.com') && params?.titles === 'Hades') {
-        return {
-          data: { query: { pages: { '1': { pageid: 1, title: 'Hades' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.titles) {
-        return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && action === 'query') {
-        return {
-          data: { query: { search: [{ pageid: 1, title: 'Hades' }] } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && action === 'parse') {
-        return {
-          data: { parse: { title: 'Hades', wikitext: { '*': wikiPage } } }
-        } as never
-      }
       if (href.includes('catalog.gog.com')) {
         return { data: { products: [] } } as never
       }
-      if (href.includes('steampowered.com')) {
+      if (href.includes('storesearch')) {
         return {
-          data: {
-            '1145360': {
-              success: true,
-              data: {
-                type: 'game',
-                name: 'Hades II',
-                about_the_game: 'Hades II is a sequel.'
-              }
-            }
-          }
-        } as never
-      }
-      if (href.includes('wikipedia.org')) {
-        return {
-          data: {
-            type: 'standard',
-            extract:
-              'Hades is a 2020 roguelike action role-playing game developed and published by Supergiant Games.'
-          }
+          data: { items: [{ type: 'app', name: 'Hades II', id: 1145350 }] }
         } as never
       }
       return { data: {} } as never
     })
 
     const extra = await getSideloadExtraInfo('Hades')
-    expect(extra.about?.description).toContain('Supergiant Games')
-    expect(extra.about?.description).not.toContain('sequel')
+    expect(extra.about?.description).toBe('')
+    expect(extra.reqs).toEqual([])
   })
 
-  test('does not cache a wiki match when description lookups fail', async () => {
+  test('uses GOG details when the title is a unique GOG catalog match', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (url) => {
+      if (String(url).includes('catalog.gog.com')) {
+        return {
+          data: {
+            products: [
+              { id: '1207658924', title: 'Hades', productType: 'game' }
+            ]
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+    gog.getProductApi.mockResolvedValue({
+      data: {
+        description: {
+          full: '<p>GOG Hades description.</p>',
+          lead: 'GOG lead'
+        },
+        links: { product_card: 'https://www.gog.com/game/hades' }
+      }
+    })
+    gog.getGamesData.mockResolvedValue({
+      _embedded: {
+        product: { genres: [{ name: 'Action' }] },
+        tags: []
+      }
+    })
+    gog.createReqsArray.mockResolvedValue([
+      { title: 'OS', minimum: 'Windows 7', recommended: '' }
+    ])
+
+    const extra = await getSideloadExtraInfo('Hades')
+    expect(extra.about?.description).toContain('GOG Hades description')
+    expect(extra.storeUrl).toBe('https://www.gog.com/game/hades')
+    expect(extra.reqs[0].minimum).toBe('Windows 7')
+  })
+
+  test('does not cache Steam details when requirements are missing', async () => {
     const get = jest.spyOn(axiosClient, 'get')
-    get.mockImplementation(async (url, config) => {
+    get.mockImplementation(async (url) => {
       const href = String(url)
-      const params = (
-        config as { params?: { action?: string; titles?: string } }
-      )?.params
-      const action = params?.action
-      if (href.includes('pcgamingwiki.com') && params?.titles === 'Hades') {
-        return {
-          data: { query: { pages: { '1': { pageid: 1, title: 'Hades' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.titles) {
-        return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && action === 'query') {
-        return {
-          data: { query: { search: [{ pageid: 1, title: 'Hades' }] } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && action === 'parse') {
-        return {
-          data: { parse: { title: 'Hades', wikitext: { '*': wikiPage } } }
-        } as never
-      }
       if (href.includes('catalog.gog.com')) {
         return { data: { products: [] } } as never
       }
-      if (href.includes('steampowered.com') || href.includes('wikipedia.org')) {
-        throw new Error('description source down')
-      }
-      return { data: {} } as never
-    })
-
-    const first = await getSideloadExtraInfo('Hades')
-    expect(first.reqs.length).toBeGreaterThan(0)
-    expect(first.about?.description).toBe('')
-    const callsAfterFirst = get.mock.calls.length
-
-    const second = await getSideloadExtraInfo('Hades')
-    expect(second.about?.description).toBe('')
-    expect(get.mock.calls.length).toBeGreaterThan(callsAfterFirst)
-  })
-
-  test('keeps wiki details when a matched page redirects to a longer title', async () => {
-    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
-      const href = String(url)
-      const params = (
-        config as { params?: { action?: string; titles?: string } }
-      )?.params
-      const action = params?.action
-      if (href.includes('pcgamingwiki.com') && params?.titles === 'FTL') {
+      if (href.includes('storesearch')) {
         return {
-          data: { query: { pages: { '2': { pageid: 2, title: 'FTL' } } } }
+          data: { items: [{ type: 'app', name: 'Hades', id: 1145360 }] }
         } as never
       }
-      if (href.includes('pcgamingwiki.com') && params?.titles) {
-        return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && action === 'query') {
-        return {
-          data: { query: { search: [{ pageid: 2, title: 'FTL' }] } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && action === 'parse') {
-        return {
-          data: {
-            parse: {
-              title: 'FTL: Faster Than Light',
-              wikitext: { '*': wikiPage }
-            }
-          }
-        } as never
-      }
-      if (href.includes('catalog.gog.com')) {
-        return { data: { products: [] } } as never
-      }
-      if (href.includes('steampowered.com')) {
-        return {
-          data: {
-            '1145360': {
-              success: true,
-              data: {
-                type: 'game',
-                name: 'FTL: Faster Than Light',
-                about_the_game: 'FTL is a spaceship rogue-like.'
-              }
-            }
-          }
-        } as never
-      }
-      return { data: {} } as never
-    })
-
-    const extra = await getSideloadExtraInfo('FTL')
-    expect(extra.about?.description).toContain('spaceship rogue-like')
-    expect(extra.reqs.length).toBeGreaterThan(0)
-  })
-
-  test('follows a wiki redirect when the library title is the short name', async () => {
-    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
-      const href = String(url)
-      const params = (
-        config as { params?: { action?: string; titles?: string } }
-      )?.params
-      if (href.includes('pcgamingwiki.com') && params?.titles === 'Doom') {
-        return {
-          data: {
-            query: {
-              pages: {
-                '502': { pageid: 502, title: 'Doom (1993)' }
-              }
-            }
-          }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.action === 'parse') {
-        return {
-          data: {
-            parse: { title: 'Doom (1993)', wikitext: { '*': wikiPage } }
-          }
-        } as never
-      }
-      if (href.includes('catalog.gog.com')) {
-        return { data: { products: [] } } as never
-      }
-      if (href.includes('steampowered.com')) {
-        return {
-          data: {
-            '1145360': {
-              success: true,
-              data: {
-                type: 'game',
-                name: 'Doom',
-                about_the_game: 'Doom is a 1993 first-person shooter.'
-              }
-            }
-          }
-        } as never
-      }
-      return { data: {} } as never
-    })
-
-    const extra = await getSideloadExtraInfo('Doom')
-    expect(extra.about?.description).toContain('1993 first-person shooter')
-    expect(extra.reqs.length).toBeGreaterThan(0)
-  })
-
-  test('matches an edition title to the base wiki page', async () => {
-    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
-      const href = String(url)
-      const params = (
-        config as { params?: { action?: string; titles?: string } }
-      )?.params
-      if (
-        href.includes('pcgamingwiki.com') &&
-        params?.titles === 'Hades Game of the Year Edition'
-      ) {
-        return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.titles === 'Hades') {
-        return {
-          data: { query: { pages: { '1': { pageid: 1, title: 'Hades' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.titles) {
-        return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.action === 'parse') {
-        return {
-          data: { parse: { title: 'Hades', wikitext: { '*': wikiPage } } }
-        } as never
-      }
-      if (href.includes('catalog.gog.com')) {
-        return { data: { products: [] } } as never
-      }
-      if (href.includes('steampowered.com')) {
+      if (href.includes('appdetails')) {
         return {
           data: {
             '1145360': {
@@ -447,45 +302,12 @@ describe('getSideloadExtraInfo', () => {
               data: {
                 type: 'game',
                 name: 'Hades',
-                about_the_game: 'Hades is a rogue-like dungeon crawler.'
+                about_the_game: 'Hades is a dungeon crawler.',
+                pc_requirements: {}
               }
             }
           }
         } as never
-      }
-      return { data: {} } as never
-    })
-
-    const extra = await getSideloadExtraInfo('Hades Game of the Year Edition')
-    expect(extra.about?.description).toContain('rogue-like dungeon crawler')
-  })
-
-  test('does not cache a description when requirements are missing', async () => {
-    const get = jest.spyOn(axiosClient, 'get')
-    get.mockImplementation(async (url, config) => {
-      const href = String(url)
-      const params = (
-        config as { params?: { action?: string; titles?: string } }
-      )?.params
-      if (href.includes('pcgamingwiki.com') && params?.titles) {
-        return {
-          data: { query: { pages: { '1': { pageid: 1, title: 'Hades' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.action === 'parse') {
-        return {
-          data: {
-            parse: {
-              title: 'Hades',
-              wikitext: {
-                '*': `{{Infobox game\n|steam appid = 1145360\n}}\n{{Introduction\n|introduction = Hades is a dungeon crawler.\n}}`
-              }
-            }
-          }
-        } as never
-      }
-      if (href.includes('catalog.gog.com')) {
-        return { data: { products: [] } } as never
       }
       return { data: {} } as never
     })
@@ -498,210 +320,37 @@ describe('getSideloadExtraInfo', () => {
     expect(get.mock.calls.length).toBeGreaterThan(callsAfterFirst)
   })
 
-  test('loads wiki details after a colon title and a redirect collapse', async () => {
+  test('matches an edition title to the base Steam game', async () => {
     jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
       const href = String(url)
-      const params = (
-        config as {
-          params?: { action?: string; titles?: string; list?: string }
-        }
-      )?.params
-      if (
-        href.includes('pcgamingwiki.com') &&
-        params?.titles &&
-        !String(params.titles).includes('|')
-      ) {
-        return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.list === 'search') {
-        return {
-          data: {
-            query: {
-              search: [
-                { pageid: 218908, title: 'DragonSword : Awakening' },
-                { pageid: 217473, title: 'DragonSword: Awakening' }
-              ]
-            }
-          }
-        } as never
-      }
-      if (
-        href.includes('pcgamingwiki.com') &&
-        String(params?.titles || '').includes('|')
-      ) {
-        return {
-          data: {
-            query: {
-              redirects: [
-                {
-                  from: 'DragonSword : Awakening',
-                  to: 'DragonSword: Awakening'
-                }
-              ],
-              pages: {
-                '217473': {
-                  pageid: 217473,
-                  title: 'DragonSword: Awakening'
-                }
-              }
-            }
-          }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.action === 'parse') {
-        return {
-          data: {
-            parse: {
-              title: 'DragonSword: Awakening',
-              wikitext: { '*': wikiPage }
-            }
-          }
-        } as never
-      }
+      const term = (config as { params?: { term?: string } })?.params?.term
       if (href.includes('catalog.gog.com')) {
         return { data: { products: [] } } as never
       }
-      if (href.includes('steampowered.com')) {
+      if (
+        href.includes('storesearch') &&
+        term === 'Hades Game of the Year Edition'
+      ) {
+        return { data: { items: [] } } as never
+      }
+      if (href.includes('storesearch')) {
         return {
-          data: {
-            '1145360': {
-              success: true,
-              data: {
-                type: 'game',
-                name: 'DragonSword : Awakening',
-                about_the_game: 'DragonSword is an open-world action game.'
-              }
-            }
-          }
+          data: { items: [{ type: 'app', name: 'Hades', id: 1145360 }] }
+        } as never
+      }
+      if (href.includes('appdetails')) {
+        return {
+          data: steamGame(
+            '1145360',
+            'Hades',
+            'Hades is a rogue-like dungeon crawler.'
+          )
         } as never
       }
       return { data: {} } as never
     })
 
-    const extra = await getSideloadExtraInfo('DragonSword Awakening')
-    expect(extra.about?.description).toContain('open-world action game')
-    expect(extra.reqs.length).toBeGreaterThan(0)
-  })
-
-  test('loads wiki details for a unique subtitle prefix', async () => {
-    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
-      const href = String(url)
-      const params = (
-        config as {
-          params?: { action?: string; titles?: string; list?: string }
-        }
-      )?.params
-      if (
-        href.includes('pcgamingwiki.com') &&
-        params?.titles &&
-        !String(params.titles).includes('|') &&
-        params.titles !== 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme'
-      ) {
-        return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.list === 'search') {
-        return {
-          data: {
-            query: {
-              search: [
-                {
-                  pageid: 44,
-                  title: 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme'
-                }
-              ]
-            }
-          }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.titles) {
-        return {
-          data: {
-            query: {
-              pages: {
-                '44': {
-                  pageid: 44,
-                  title: 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme'
-                }
-              }
-            }
-          }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.action === 'parse') {
-        return {
-          data: {
-            parse: {
-              title: 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme',
-              wikitext: { '*': wikiPage }
-            }
-          }
-        } as never
-      }
-      if (href.includes('catalog.gog.com')) {
-        return { data: { products: [] } } as never
-      }
-      if (href.includes('steampowered.com')) {
-        return {
-          data: {
-            '1145360': {
-              success: true,
-              data: {
-                type: 'game',
-                name: 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme',
-                about_the_game: 'Venus Vacation PRISM is a sports simulation.'
-              }
-            }
-          }
-        } as never
-      }
-      return { data: {} } as never
-    })
-
-    const extra = await getSideloadExtraInfo(
-      'Venus Vacation Prism Dead or Alive'
-    )
-    expect(extra.about?.description).toContain('sports simulation')
-    expect(extra.reqs.length).toBeGreaterThan(0)
-  })
-
-  test('does not fill Hades details from a Hades II wiki page', async () => {
-    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
-      const href = String(url)
-      const params = (
-        config as {
-          params?: { action?: string; titles?: string; list?: string }
-        }
-      )?.params
-      if (href.includes('pcgamingwiki.com') && params?.titles === 'Hades II') {
-        return {
-          data: { query: { pages: { '2': { pageid: 2, title: 'Hades II' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.titles) {
-        return {
-          data: { query: { pages: { '-1': { missing: '' } } } }
-        } as never
-      }
-      if (href.includes('pcgamingwiki.com') && params?.list === 'search') {
-        return {
-          data: { query: { search: [{ pageid: 2, title: 'Hades II' }] } }
-        } as never
-      }
-      if (href.includes('catalog.gog.com')) {
-        return { data: { products: [] } } as never
-      }
-      return { data: {} } as never
-    })
-
-    const extra = await getSideloadExtraInfo('Hades')
-    expect(extra).toEqual({
-      about: { description: '', shortDescription: '' },
-      reqs: [],
-      storeUrl: ''
-    })
+    const extra = await getSideloadExtraInfo('Hades Game of the Year Edition')
+    expect(extra.about?.description).toContain('rogue-like dungeon crawler')
   })
 })
