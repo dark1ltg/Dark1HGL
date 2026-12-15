@@ -90,6 +90,11 @@ describe('getSideloadExtraInfo', () => {
         config as { params?: { action?: string; titles?: string } }
       )?.params
       const action = params?.action
+      if (href.includes('pcgamingwiki.com') && params?.titles === 'Hades') {
+        return {
+          data: { query: { pages: { '1': { pageid: 1, title: 'Hades' } } } }
+        } as never
+      }
       if (href.includes('pcgamingwiki.com') && params?.titles) {
         return {
           data: { query: { pages: { '-1': { missing: '' } } } }
@@ -152,6 +157,16 @@ describe('getSideloadExtraInfo', () => {
         config as { params?: { action?: string; titles?: string } }
       )?.params
       const action = params?.action
+      if (
+        href.includes('pcgamingwiki.com') &&
+        params?.titles === 'Something Else'
+      ) {
+        return {
+          data: {
+            query: { pages: { '9': { pageid: 9, title: 'Something Else' } } }
+          }
+        } as never
+      }
       if (href.includes('pcgamingwiki.com') && params?.titles) {
         return {
           data: { query: { pages: { '-1': { missing: '' } } } }
@@ -185,6 +200,11 @@ describe('getSideloadExtraInfo', () => {
         config as { params?: { action?: string; titles?: string } }
       )?.params
       const action = params?.action
+      if (href.includes('pcgamingwiki.com') && params?.titles === 'Hades') {
+        return {
+          data: { query: { pages: { '1': { pageid: 1, title: 'Hades' } } } }
+        } as never
+      }
       if (href.includes('pcgamingwiki.com') && params?.titles) {
         return {
           data: { query: { pages: { '-1': { missing: '' } } } }
@@ -242,6 +262,11 @@ describe('getSideloadExtraInfo', () => {
         config as { params?: { action?: string; titles?: string } }
       )?.params
       const action = params?.action
+      if (href.includes('pcgamingwiki.com') && params?.titles === 'Hades') {
+        return {
+          data: { query: { pages: { '1': { pageid: 1, title: 'Hades' } } } }
+        } as never
+      }
       if (href.includes('pcgamingwiki.com') && params?.titles) {
         return {
           data: { query: { pages: { '-1': { missing: '' } } } }
@@ -283,6 +308,11 @@ describe('getSideloadExtraInfo', () => {
         config as { params?: { action?: string; titles?: string } }
       )?.params
       const action = params?.action
+      if (href.includes('pcgamingwiki.com') && params?.titles === 'FTL') {
+        return {
+          data: { query: { pages: { '2': { pageid: 2, title: 'FTL' } } } }
+        } as never
+      }
       if (href.includes('pcgamingwiki.com') && params?.titles) {
         return {
           data: { query: { pages: { '-1': { missing: '' } } } }
@@ -466,5 +496,212 @@ describe('getSideloadExtraInfo', () => {
     const callsAfterFirst = get.mock.calls.length
     await getSideloadExtraInfo('Hades', 'app-one')
     expect(get.mock.calls.length).toBeGreaterThan(callsAfterFirst)
+  })
+
+  test('loads wiki details after a colon title and a redirect collapse', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
+      const href = String(url)
+      const params = (
+        config as {
+          params?: { action?: string; titles?: string; list?: string }
+        }
+      )?.params
+      if (
+        href.includes('pcgamingwiki.com') &&
+        params?.titles &&
+        !String(params.titles).includes('|')
+      ) {
+        return {
+          data: { query: { pages: { '-1': { missing: '' } } } }
+        } as never
+      }
+      if (href.includes('pcgamingwiki.com') && params?.list === 'search') {
+        return {
+          data: {
+            query: {
+              search: [
+                { pageid: 218908, title: 'DragonSword : Awakening' },
+                { pageid: 217473, title: 'DragonSword: Awakening' }
+              ]
+            }
+          }
+        } as never
+      }
+      if (
+        href.includes('pcgamingwiki.com') &&
+        String(params?.titles || '').includes('|')
+      ) {
+        return {
+          data: {
+            query: {
+              redirects: [
+                {
+                  from: 'DragonSword : Awakening',
+                  to: 'DragonSword: Awakening'
+                }
+              ],
+              pages: {
+                '217473': {
+                  pageid: 217473,
+                  title: 'DragonSword: Awakening'
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (href.includes('pcgamingwiki.com') && params?.action === 'parse') {
+        return {
+          data: {
+            parse: {
+              title: 'DragonSword: Awakening',
+              wikitext: { '*': wikiPage }
+            }
+          }
+        } as never
+      }
+      if (href.includes('catalog.gog.com')) {
+        return { data: { products: [] } } as never
+      }
+      if (href.includes('steampowered.com')) {
+        return {
+          data: {
+            '1145360': {
+              success: true,
+              data: {
+                type: 'game',
+                name: 'DragonSword : Awakening',
+                about_the_game: 'DragonSword is an open-world action game.'
+              }
+            }
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    const extra = await getSideloadExtraInfo('DragonSword Awakening')
+    expect(extra.about?.description).toContain('open-world action game')
+    expect(extra.reqs.length).toBeGreaterThan(0)
+  })
+
+  test('loads wiki details for a unique subtitle prefix', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
+      const href = String(url)
+      const params = (
+        config as {
+          params?: { action?: string; titles?: string; list?: string }
+        }
+      )?.params
+      if (
+        href.includes('pcgamingwiki.com') &&
+        params?.titles &&
+        !String(params.titles).includes('|') &&
+        params.titles !== 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme'
+      ) {
+        return {
+          data: { query: { pages: { '-1': { missing: '' } } } }
+        } as never
+      }
+      if (href.includes('pcgamingwiki.com') && params?.list === 'search') {
+        return {
+          data: {
+            query: {
+              search: [
+                {
+                  pageid: 44,
+                  title: 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme'
+                }
+              ]
+            }
+          }
+        } as never
+      }
+      if (href.includes('pcgamingwiki.com') && params?.titles) {
+        return {
+          data: {
+            query: {
+              pages: {
+                '44': {
+                  pageid: 44,
+                  title: 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme'
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (href.includes('pcgamingwiki.com') && params?.action === 'parse') {
+        return {
+          data: {
+            parse: {
+              title: 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme',
+              wikitext: { '*': wikiPage }
+            }
+          }
+        } as never
+      }
+      if (href.includes('catalog.gog.com')) {
+        return { data: { products: [] } } as never
+      }
+      if (href.includes('steampowered.com')) {
+        return {
+          data: {
+            '1145360': {
+              success: true,
+              data: {
+                type: 'game',
+                name: 'Venus Vacation PRISM - DEAD OR ALIVE Xtreme',
+                about_the_game: 'Venus Vacation PRISM is a sports simulation.'
+              }
+            }
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    const extra = await getSideloadExtraInfo(
+      'Venus Vacation Prism Dead or Alive'
+    )
+    expect(extra.about?.description).toContain('sports simulation')
+    expect(extra.reqs.length).toBeGreaterThan(0)
+  })
+
+  test('does not fill Hades details from a Hades II wiki page', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (url, config) => {
+      const href = String(url)
+      const params = (
+        config as {
+          params?: { action?: string; titles?: string; list?: string }
+        }
+      )?.params
+      if (href.includes('pcgamingwiki.com') && params?.titles === 'Hades II') {
+        return {
+          data: { query: { pages: { '2': { pageid: 2, title: 'Hades II' } } } }
+        } as never
+      }
+      if (href.includes('pcgamingwiki.com') && params?.titles) {
+        return {
+          data: { query: { pages: { '-1': { missing: '' } } } }
+        } as never
+      }
+      if (href.includes('pcgamingwiki.com') && params?.list === 'search') {
+        return {
+          data: { query: { search: [{ pageid: 2, title: 'Hades II' }] } }
+        } as never
+      }
+      if (href.includes('catalog.gog.com')) {
+        return { data: { products: [] } } as never
+      }
+      return { data: {} } as never
+    })
+
+    const extra = await getSideloadExtraInfo('Hades')
+    expect(extra).toEqual({
+      about: { description: '', shortDescription: '' },
+      reqs: [],
+      storeUrl: ''
+    })
   })
 })

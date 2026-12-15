@@ -2,7 +2,8 @@ import { axiosClient } from 'backend/utils'
 import {
   stripEditionSuffix,
   titlesCompatibleForLookup,
-  titlesMatch
+  titlesMatch,
+  titlesUniquePrefixMatch
 } from './page_details'
 
 const requestHeaders = {
@@ -113,20 +114,153 @@ async function resolveSearchTitle(
 
   const results: Array<{ pageid?: string | number; title?: string }> =
     data?.query?.search ?? []
-  const compatible = results.filter((result) =>
-    titlesCompatibleForLookup(result.title || '', libraryTitle)
+  const hits = results.filter((result) => result.pageid && result.title)
+  if (!hits.length) return null
+
+  const pages = await canonicalizeSearchHits(hits)
+  const chosen = chooseUniqueSearchPage(pages, libraryTitle)
+  if (!chosen) return null
+  return loadPage(chosen.pageid, chosen.pageTitle)
+}
+
+interface SearchHit {
+  pageid?: string | number
+  title?: string
+}
+
+interface CanonicalWikiPage {
+  pageid: string
+  pageTitle: string
+  searchTitle: string
+}
+
+async function canonicalizeSearchHits(
+  hits: SearchHit[]
+): Promise<CanonicalWikiPage[]> {
+  const titles = [
+    ...new Set(
+      hits
+        .map((hit) => hit.title)
+        .filter((title): title is string => Boolean(title))
+    )
+  ]
+  if (!titles.length) return []
+
+  const { data } = await axiosClient.get(
+    'https://www.pcgamingwiki.com/w/api.php',
+    {
+      params: {
+        action: 'query',
+        titles: titles.join('|'),
+        redirects: 1,
+        prop: 'pageprops',
+        format: 'json'
+      },
+      headers: requestHeaders
+    }
   )
-  const exact = compatible.filter((result) =>
-    titlesMatch(result.title || '', libraryTitle)
+
+  const aliases = new Map<string, string>()
+  const addAlias = (from?: string, to?: string) => {
+    if (from && to) aliases.set(titleKey(from), to)
+  }
+  for (const entry of data?.query?.normalized ?? []) {
+    addAlias(entry.from, entry.to)
+  }
+  for (const entry of data?.query?.redirects ?? []) {
+    addAlias(entry.from, entry.to)
+  }
+
+  const pages: Record<
+    string,
+    {
+      pageid?: number
+      title?: string
+      missing?: string
+      pageprops?: { disambiguation?: string }
+    }
+  > = data?.query?.pages ?? {}
+  const pagesByTitle = new Map(
+    Object.values(pages)
+      .filter((page) => page.title)
+      .map((page) => [titleKey(page.title as string), page])
   )
-  const chosen =
-    exact.length === 1
-      ? exact[0]
-      : compatible.length === 1
-        ? compatible[0]
-        : null
-  if (!chosen?.pageid) return null
-  return loadPage(String(chosen.pageid), chosen.title || searchTitle)
+
+  const follow = (title: string): string => {
+    const seen = new Set<string>()
+    let current = title
+    while (!seen.has(titleKey(current))) {
+      seen.add(titleKey(current))
+      const next = aliases.get(titleKey(current))
+      if (!next) break
+      current = next
+    }
+    return current
+  }
+
+  const canonical: CanonicalWikiPage[] = []
+  for (const hit of hits) {
+    const searchTitle = hit.title || ''
+    const canonicalTitle = follow(searchTitle)
+    const page = pagesByTitle.get(titleKey(canonicalTitle))
+    if (
+      !page?.pageid ||
+      page.pageid < 1 ||
+      page.missing !== undefined ||
+      page.pageprops?.disambiguation !== undefined
+    ) {
+      continue
+    }
+    const pageid = String(page.pageid)
+    const existing = canonical.find((entry) => entry.pageid === pageid)
+    if (existing) {
+      if (
+        titlesMatch(searchTitle, existing.searchTitle) ||
+        titlesMatch(searchTitle, existing.pageTitle)
+      ) {
+        existing.searchTitle = searchTitle
+      }
+      continue
+    }
+    canonical.push({
+      pageid,
+      pageTitle: page.title || canonicalTitle,
+      searchTitle
+    })
+  }
+  return canonical
+}
+
+function titleKey(title: string): string {
+  return title.trim().toLowerCase()
+}
+
+function chooseUniqueSearchPage(
+  pages: CanonicalWikiPage[],
+  libraryTitle: string
+): CanonicalWikiPage | null {
+  const exact = pages.filter(
+    (page) =>
+      titlesMatch(page.searchTitle, libraryTitle) ||
+      titlesMatch(page.pageTitle, libraryTitle)
+  )
+  if (exact.length === 1) return exact[0]
+  if (exact.length > 1) return null
+
+  const compatible = pages.filter(
+    (page) =>
+      titlesCompatibleForLookup(page.searchTitle, libraryTitle) ||
+      titlesCompatibleForLookup(page.pageTitle, libraryTitle)
+  )
+  if (compatible.length === 1) return compatible[0]
+  if (compatible.length > 1) return null
+
+  const prefix = pages.filter(
+    (page) =>
+      titlesUniquePrefixMatch(page.searchTitle, libraryTitle) ||
+      titlesUniquePrefixMatch(page.pageTitle, libraryTitle)
+  )
+  return prefix.length === 1 ? prefix[0] : null
 }
 
 async function loadPage(

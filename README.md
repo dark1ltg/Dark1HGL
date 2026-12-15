@@ -15,19 +15,19 @@ This is **not** the official Heroic project and is **not** supported on Heroic�
 
 ## What Dark1HGL adds
 
-| Area                | Behavior                                                                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GOG library folders | Point at folders or plug in a drive; installed GOG games are found and imported                                                                                           |
-| Auto-import         | GOG **only** — not Epic, not Amazon                                                                                                                                       |
-| Import UI           | Found / selected / imported counts; sequential import; **Rescan**                                                                                                         |
-| Defaults            | Prefer installed Proton (CachyOS → GE → other) over system Wine on import                                                                                                 |
-| Update badge        | Fresh imports no longer all show “New Version Available” when the build checksum was missing                                                                              |
-| Redistributables    | Sync only when needed (not on every update)                                                                                                                               |
-| Download queue      | Game updates can run ahead of redistributables; running games stay visible                                                                                                |
-| Sideload info       | Add Game titles show description, genres, and system requirements when PCGamingWiki matches the title, including redirects, a missing leading The, and packaging editions |
-| Progress UI         | Bytes written; disk reads when percent stalls; update/install logs in Report a problem                                                                                    |
-| gogdl (linux x64)   | Vendored **1.3.2** with cache-delete ordering fix ([#100](https://github.com/Heroic-Games-Launcher/heroic-gogdl/issues/100))                                              |
-| Releases            | **x86_64 Linux AppImage only** — no Flatpak, Windows, macOS, or arm64 packages                                                                                            |
+| Area                | Behavior                                                                                                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GOG library folders | Point at folders or plug in a drive; installed GOG games are found and imported                                                                                                                                                  |
+| Auto-import         | GOG **only** — not Epic, not Amazon                                                                                                                                                                                              |
+| Import UI           | Found / selected / imported counts; sequential import; **Rescan**                                                                                                                                                                |
+| Defaults            | Prefer installed Proton (CachyOS → GE → other) over system Wine on import                                                                                                                                                        |
+| Update badge        | Fresh imports no longer all show “New Version Available” when the build checksum was missing                                                                                                                                     |
+| Redistributables    | Sync only when needed (not on every update)                                                                                                                                                                                      |
+| Download queue      | Game updates can run ahead of redistributables; running games stay visible                                                                                                                                                       |
+| Sideload info       | Add Game titles show description, genres, and system requirements when PCGamingWiki matches the title, including punctuation differences, redirects, a missing leading The, packaging editions, and a unique subtitle or edition |
+| Progress UI         | Bytes written; disk reads when percent stalls; update/install logs in Report a problem                                                                                                                                           |
+| gogdl (linux x64)   | Vendored **1.3.2** with cache-delete ordering fix ([#100](https://github.com/Heroic-Games-Launcher/heroic-gogdl/issues/100))                                                                                                     |
+| Releases            | **x86_64 Linux AppImage only** — no Flatpak, Windows, macOS, or arm64 packages                                                                                                                                                   |
 
 Epic/Amazon/Wine code still exists in the tree (inherited from Heroic). **This project’s supported product is the Linux AppImage + GOG library-folder workflow.**
 

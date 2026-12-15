@@ -3,7 +3,8 @@ import {
   storeTitleCompatible,
   stripMarkup,
   titlesCompatibleForLookup,
-  titlesMatch
+  titlesMatch,
+  titlesUniquePrefixMatch
 } from '../page_details'
 
 const hadesWikitext = `{{Infobox game
@@ -69,6 +70,12 @@ describe('PCGamingWiki page details', () => {
       titlesMatch('The Witcher 3: Wild Hunt', 'The Witcher 3 Wild Hunt')
     ).toBe(true)
     expect(titlesMatch('Hades', 'Hades II')).toBe(false)
+    expect(titlesMatch('DragonSword Awakening', 'DragonSword: Awakening')).toBe(
+      true
+    )
+    expect(
+      titlesMatch('DragonSword Awakening', 'DragonSword : Awakening')
+    ).toBe(true)
   })
 
   test('accepts edition suffixes and rejects sequel titles', () => {
@@ -87,6 +94,18 @@ describe('PCGamingWiki page details', () => {
       titlesCompatibleForLookup('Hades', 'Hades Game of the Year Edition')
     ).toBe(true)
     expect(titlesCompatibleForLookup('Doom (1993)', 'Doom')).toBe(false)
+  })
+
+  test('accepts a unique subtitle prefix and rejects sequels', () => {
+    expect(
+      titlesUniquePrefixMatch(
+        'Venus Vacation PRISM - DEAD OR ALIVE Xtreme',
+        'Venus Vacation Prism Dead or Alive'
+      )
+    ).toBe(true)
+    expect(titlesUniquePrefixMatch('Hades II', 'Hades')).toBe(false)
+    expect(titlesUniquePrefixMatch('Portal 2', 'Portal')).toBe(false)
+    expect(titlesUniquePrefixMatch('Hades', 'Hades')).toBe(true)
   })
 
   test('parses genres, ids, and Windows requirements from wiki text', () => {

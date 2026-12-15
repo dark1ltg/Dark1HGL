@@ -10,6 +10,10 @@ Project notes: [FORK.md](FORK.md).
 
 ## Fork releases (2.22.5-gog.\*\*\*)
 
+### Unreleased
+
+- Sideload PCGamingWiki lookup treats punctuation and colon differences as the same title, follows redirects so a redirect and its target count as one page, and accepts a unique subtitle or edition when the imported title is the start of exactly one wiki title. Two different games, including a sequel, stay unmatched
+
 ### 2.22.5-gog.8
 
 **AppImage:** [Heroic-2.22.5-gog.8-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.8/Heroic-2.22.5-gog.8-linux-x86_64.AppImage)

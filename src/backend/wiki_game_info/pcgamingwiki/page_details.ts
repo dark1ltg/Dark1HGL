@@ -55,6 +55,28 @@ export function titlesCompatibleForLookup(
   return Boolean(libraryBase) && libraryBase !== library && libraryBase === page
 }
 
+const sequelToken =
+  /^(ii|iii|iv|vi{0,3}|ix|xi{0,3}|xiv|xv|xvi{0,3}|xix|xx|\d+|part|episode|chapter|season)$/
+
+export function titlesUniquePrefixMatch(
+  pageTitle: string,
+  libraryTitle: string
+): boolean {
+  if (titlesCompatibleForLookup(pageTitle, libraryTitle)) return true
+
+  const page = withoutLeadingThe(normalizeTitle(pageTitle))
+  const library = withoutLeadingThe(normalizeTitle(libraryTitle))
+  if (!page || !library || page === library) return false
+  if (!page.startsWith(`${library} `)) return false
+
+  const rest = page.slice(library.length).trim()
+  if (!rest) return false
+  const first = rest.split(' ')[0]
+  if (sequelToken.test(first)) return false
+  if (/^\d{4}$/.test(first)) return false
+  return Boolean(rest)
+}
+
 export function storeTitleCompatible(
   storeName: string,
   libraryTitle: string
