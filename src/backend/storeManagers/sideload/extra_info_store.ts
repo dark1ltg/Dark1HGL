@@ -8,3 +8,13 @@ export const sideloadExtraInfoStore = new CacheStore<ExtraInfo>(
     invalidateCheck: (data) => Boolean(data.about?.description)
   }
 )
+
+const currentKeyPattern = /^.+:(steam|gog):.+$/
+let purgedLegacyKeys = false
+
+/** Drop unused title-keyed cache rows; lookups only use appName:store:id. */
+export function purgeLegacySideloadExtraInfoKeys() {
+  if (purgedLegacyKeys) return
+  purgedLegacyKeys = true
+  sideloadExtraInfoStore.deleteMatching((key) => !currentKeyPattern.test(key))
+}

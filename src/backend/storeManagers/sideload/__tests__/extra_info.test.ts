@@ -1,7 +1,18 @@
 import { axiosClient } from 'backend/utils'
-import { extraInfoFromSteam } from '../extra_info'
+import {
+  clearSteamAppDetailsCache,
+  extraInfoFromSteam,
+  gogRequirementsPlatform,
+  isSteamPlayableGame,
+  parseSteamReleaseDate
+} from '../extra_info'
 
 jest.mock('backend/logger')
+jest.mock('backend/constants/environment', () => ({
+  isLinux: true,
+  isMac: false,
+  isWindows: false
+}))
 jest.mock('backend/storeManagers', () => ({
   libraryManagerMap: {
     gog: {
@@ -14,6 +25,7 @@ jest.mock('backend/storeManagers', () => ({
 
 describe('extraInfoFromSteam', () => {
   beforeEach(() => {
+    clearSteamAppDetailsCache()
     jest.spyOn(axiosClient, 'get').mockReset()
   })
 
@@ -61,6 +73,7 @@ describe('extraInfoFromSteam', () => {
             type: 'game',
             name: 'Portal',
             about_the_game: 'Portal is a puzzle game.',
+            genres: [{ description: 'Action' }],
             pc_requirements: {
               minimum:
                 'Minimum: 1.7 GHz Processor, 512MB RAM<br>Recommended: Pentium 4 processor'
@@ -78,5 +91,46 @@ describe('extraInfoFromSteam', () => {
         recommended: 'Pentium 4 processor'
       }
     ])
+  })
+
+  test('rejects Steam tools typed as game', () => {
+    expect(
+      isSteamPlayableGame({
+        type: 'game',
+        name: 'Skyrim Special Edition: Creation Kit',
+        genres: [{ description: 'Game Development' }]
+      })
+    ).toBe(false)
+    expect(
+      isSteamPlayableGame({
+        type: 'game',
+        name: 'The Witcher 3 REDkit',
+        genres: [{ description: 'Game Development' }]
+      })
+    ).toBe(false)
+    expect(
+      isSteamPlayableGame({
+        type: 'game',
+        name: 'Portal',
+        genres: [{ description: 'Action' }]
+      })
+    ).toBe(true)
+  })
+})
+
+describe('parseSteamReleaseDate', () => {
+  test('parses day-first Steam dates and hides vague strings', () => {
+    expect(parseSteamReleaseDate('27 Oct, 2016')).toBe('Oct 27, 2016')
+    expect(parseSteamReleaseDate('Sep 17, 2020')).toBe('Sep 17, 2020')
+    expect(parseSteamReleaseDate('Coming soon')).toBeNull()
+    expect(parseSteamReleaseDate('Q4 2024')).toBeNull()
+  })
+})
+
+describe('gogRequirementsPlatform', () => {
+  test('uses Linux reqs for native Linux installs and Windows otherwise on Linux hosts', () => {
+    expect(gogRequirementsPlatform('linux')).toBe('linux')
+    expect(gogRequirementsPlatform('Windows')).toBe('windows')
+    expect(gogRequirementsPlatform(undefined)).toBe('windows')
   })
 })

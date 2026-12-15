@@ -8,8 +8,11 @@ const requestHeaders = {
     'Dark1HGL/2.22.5 (https://github.com/dark1ltg/Dark1HGL; sideload extra info)'
 }
 
+const steamAppDetailsCache = new Map<string, SteamAppDetails | null>()
+
 export async function extraInfoFromGog(
-  appName: string
+  appName: string,
+  installPlatform?: string
 ): Promise<ExtraInfo | null> {
   const { libraryManagerMap } = await import('backend/storeManagers')
   const [product, gamesData] = await Promise.all([
@@ -19,7 +22,7 @@ export async function extraInfoFromGog(
 
   if (!product?.data && !gamesData) return null
 
-  const targetPlatform = isMac ? 'osx' : isLinux ? 'windows' : 'windows'
+  const targetPlatform = gogRequirementsPlatform(installPlatform)
   const reqs = await libraryManagerMap['gog'].createReqsArray(
     appName,
     targetPlatform
@@ -55,6 +58,19 @@ export async function extraInfoFromGog(
   }
 }
 
+export function gogRequirementsPlatform(
+  installPlatform?: string
+): 'windows' | 'osx' | 'linux' {
+  const normalized = (installPlatform || '').toLowerCase()
+  if (normalized === 'osx' || normalized === 'mac') return 'osx'
+  if (normalized === 'linux') return 'linux'
+  if (normalized === 'windows' || normalized === 'win32') return 'windows'
+  if (isMac) return 'osx'
+  // Linux sideloads are usually Windows exes under Wine unless marked linux.
+  if (isLinux) return 'windows'
+  return 'windows'
+}
+
 export interface SteamAppDetails {
   type?: string
   name?: string
@@ -63,23 +79,71 @@ export interface SteamAppDetails {
   short_description?: string
   header_image?: string
   genres?: Array<{ description?: string }>
+  categories?: Array<{ description?: string }>
   pc_requirements?: { minimum?: string; recommended?: string }
   release_date?: { date?: string }
+}
+
+const steamSoftwareGenres = new Set([
+  'game development',
+  'animation & modeling',
+  'design & illustration',
+  'photo editing',
+  'utilities',
+  'web publishing',
+  'video production',
+  'audio production',
+  'software training',
+  'accounting'
+])
+
+export function looksLikeSteamNonGameName(name: string): boolean {
+  return /\b(soundtrack|ost\b|demo\b|dlc\b|creation kit|redkit|script extender|\bskse\b|artbook|wallpaper|playtest|modding tools|\bsdk\b|server files|dedicated server)\b/i.test(
+    name
+  )
+}
+
+export function isSteamPlayableGame(data: SteamAppDetails): boolean {
+  if (data.type !== 'game') return false
+  if (looksLikeSteamNonGameName(data.name || '')) return false
+  const genres = (data.genres || [])
+    .map((genre) => (genre.description || '').toLowerCase())
+    .filter(Boolean)
+  if (genres.some((genre) => steamSoftwareGenres.has(genre))) return false
+  return true
 }
 
 export async function fetchSteamAppDetails(
   steamId: string
 ): Promise<SteamAppDetails | null> {
-  const { data } = await axiosClient.get(
-    'https://store.steampowered.com/api/appdetails',
-    {
-      params: { appids: steamId, l: 'english' },
-      headers: requestHeaders
+  if (steamAppDetailsCache.has(steamId)) {
+    return steamAppDetailsCache.get(steamId) || null
+  }
+
+  try {
+    const { data } = await axiosClient.get(
+      'https://store.steampowered.com/api/appdetails',
+      {
+        params: { appids: steamId, l: 'english' },
+        headers: requestHeaders
+      }
+    )
+    const app = data?.[steamId]
+    if (!app?.success || !app.data) {
+      steamAppDetailsCache.set(steamId, null)
+      return null
     }
-  )
-  const app = data?.[steamId]
-  if (!app?.success || !app.data) return null
-  return app.data
+    steamAppDetailsCache.set(steamId, app.data)
+    return app.data
+  } catch {
+    steamAppDetailsCache.set(steamId, null)
+    return null
+  }
+}
+
+/** Test helper: clear the in-memory Steam appdetails cache. */
+export function clearSteamAppDetailsCache() {
+  steamAppDetailsCache.clear()
 }
 
 export async function extraInfoFromSteam(
@@ -94,7 +158,7 @@ export function extraInfoFromSteamData(
   steamId: string,
   data: SteamAppDetails
 ): ExtraInfo | null {
-  if (data.type !== 'game') return null
+  if (!isSteamPlayableGame(data)) return null
 
   const description = stripMarkup(
     data.about_the_game ||
@@ -113,9 +177,46 @@ export function extraInfoFromSteamData(
     },
     reqs: reqsFromSteam(data.pc_requirements),
     genres,
-    releaseDate: data.release_date?.date || undefined,
+    releaseDate: parseSteamReleaseDate(data.release_date?.date) || undefined,
     storeUrl: `https://store.steampowered.com/app/${steamId}`
   }
+}
+
+export function parseSteamReleaseDate(
+  value: string | undefined
+): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (/coming soon|to be announced|tba|\bq[1-4]\b/i.test(trimmed)) {
+    return null
+  }
+
+  const monthDayYear = trimmed.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/)
+  if (monthDayYear) {
+    const normalized = `${monthDayYear[1]} ${monthDayYear[2]}, ${monthDayYear[3]}`
+    const parsed = new Date(normalized)
+    if (!Number.isNaN(parsed.getTime())) {
+      return normalized
+    }
+  }
+
+  const dayMonthYear = trimmed.match(/^(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})$/)
+  if (dayMonthYear) {
+    const parsed = new Date(
+      `${dayMonthYear[2]} ${dayMonthYear[1]}, ${dayMonthYear[3]}`
+    )
+    if (!Number.isNaN(parsed.getTime())) {
+      return `${dayMonthYear[2]} ${dayMonthYear[1]}, ${dayMonthYear[3]}`
+    }
+  }
+
+  const yearOnly = trimmed.match(/^(\d{4})$/)
+  if (yearOnly) return yearOnly[1]
+
+  const fallback = new Date(trimmed)
+  if (!Number.isNaN(fallback.getTime())) return trimmed
+  return null
 }
 
 function reqsFromSteam(

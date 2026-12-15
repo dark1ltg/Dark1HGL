@@ -174,14 +174,17 @@ export default class SideloadGame implements Game {
   async getExtraInfo(): Promise<ExtraInfo> {
     const info = attachOverrides(this.getGameInfo())
     const description = info.description
+    const savedExtra = info.extra
     const extra =
       info.sideloadStore && info.sideloadStoreId
         ? await getSelectedSideloadExtraInfo(
             info.sideloadStore,
             info.sideloadStoreId,
-            this.id
+            this.id,
+            info.install?.platform,
+            savedExtra
           )
-        : {
+        : savedExtra || {
             about: { description: '', shortDescription: '' },
             reqs: [],
             storeUrl: ''
@@ -192,8 +195,16 @@ export default class SideloadGame implements Game {
         about: {
           description: stripMarkup(description),
           shortDescription: extra.about?.shortDescription || ''
-        }
+        },
+        genres: extra.genres?.length ? extra.genres : savedExtra?.genres,
+        reqs: extra.reqs?.length ? extra.reqs : savedExtra?.reqs || []
       }
+    }
+    if (!extra.genres?.length && savedExtra?.genres?.length) {
+      extra.genres = savedExtra.genres
+    }
+    if (!extra.reqs?.length && savedExtra?.reqs?.length) {
+      extra.reqs = savedExtra.reqs
     }
     return extra
   }

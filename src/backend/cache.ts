@@ -93,6 +93,17 @@ export default class CacheStore<ValueType, KeyType extends string = string> {
     return this.current_store.has(key)
   }
 
+  /** Delete non-timestamp keys that match the predicate. */
+  public deleteMatching(predicate: (key: string) => boolean) {
+    const keys = this.using_in_memory
+      ? [...this.in_memory_store.keys()]
+      : Object.keys(this.store.store)
+    for (const key of keys) {
+      if (key.startsWith('__timestamp.')) continue
+      if (predicate(key)) this.delete(key as KeyType)
+    }
+  }
+
   public commit() {
     if (this.using_in_memory) {
       this.store.store = Object.fromEntries(this.in_memory_store)

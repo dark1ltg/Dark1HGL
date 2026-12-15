@@ -13,12 +13,7 @@ import {
   WarningMessage
 } from 'frontend/components/UI'
 import { DialogContent, DialogFooter } from 'frontend/components/UI/Dialog'
-import {
-  getGameInfo,
-  getGameSettings,
-  removeSpecialcharacters,
-  writeConfig
-} from 'frontend/helpers'
+import { getGameInfo, getGameSettings, writeConfig } from 'frontend/helpers'
 import React, { useCallback, useContext, useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { AvailablePlatforms } from '..'
@@ -30,7 +25,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import TextInputWithIconField from 'frontend/components/UI/TextInputWithIconField'
 import Folder from '@mui/icons-material/Folder'
 import StorePicker from './StorePicker'
-import { SideloadStoreDetails, SideloadStoreHit } from 'common/types'
+import { ExtraInfo, SideloadStoreDetails, SideloadStoreHit } from 'common/types'
 
 type Props = {
   availablePlatforms: AvailablePlatforms
@@ -73,6 +68,7 @@ export default function SideloadDialog({
   const [sgdbTarget, setSgdbTarget] = useState<'cover' | 'square' | null>(null)
   const [hasSgdbKey, setHasSgdbKey] = useState(false)
   const [description, setDescription] = useState('')
+  const [storeExtra, setStoreExtra] = useState<ExtraInfo | undefined>()
   const [sideloadStore, setSideloadStore] = useState<
     'steam' | 'gog' | undefined
   >()
@@ -93,7 +89,7 @@ export default function SideloadDialog({
   }
 
   function handleTitle(value: string) {
-    value = removeSpecialcharacters(value)
+    // Keep store punctuation; Wine-prefix naming sanitizes separately.
     setTitle(value)
   }
 
@@ -118,7 +114,8 @@ export default function SideloadDialog({
           launchFullScreen,
           description,
           sideloadStore,
-          sideloadStoreId
+          sideloadStoreId,
+          extra
         } = info
 
         if (executable && platform) {
@@ -142,12 +139,16 @@ export default function SideloadDialog({
         setImageUrl(art_square || '')
         setHeroUrl(art_cover && art_cover !== art_square ? art_cover : '')
         setDescription(description || '')
+        setStoreExtra(extra)
         setSideloadStore(sideloadStore)
         setSideloadStoreId(sideloadStoreId || '')
         if (sideloadStore && sideloadStoreId) {
           setSelectedStoreLabel(
             `${sideloadStore === 'gog' ? 'GOG' : 'Steam'}: ${title}`
           )
+          // Edit Clear should drop store title/art when there was no pick in
+          // this dialog (no pre-link snapshot exists on disk).
+          setStorePickSnapshot({ title: '', imageUrl: '', heroUrl: '' })
         }
       })
     } else {
@@ -222,7 +223,8 @@ export default function SideloadDialog({
       launchFullScreen,
       description,
       sideloadStore,
-      sideloadStoreId
+      sideloadStoreId,
+      extra: storeExtra
     })
 
     if (!editMode) {
@@ -446,7 +448,7 @@ export default function SideloadDialog({
                   }}
                   htmlId="sideload-title"
                   value={title}
-                  maxLength={120}
+                  maxLength={250}
                 />
                 <StorePicker
                   title={title}
@@ -461,6 +463,7 @@ export default function SideloadDialog({
                     const nextTitle = (details.title || hit.title).trim()
                     if (nextTitle) setTitle(nextTitle)
                     setDescription(details.description)
+                    setStoreExtra(details.extra)
                     setSideloadStore(details.store)
                     setSideloadStoreId(details.id)
                     setSelectedStoreLabel(
@@ -484,6 +487,7 @@ export default function SideloadDialog({
                     setSideloadStoreId('')
                     setSelectedStoreLabel('')
                     setDescription('')
+                    setStoreExtra(undefined)
                   }}
                 />
                 <details className="advancedFields">

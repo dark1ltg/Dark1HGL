@@ -10,6 +10,17 @@ Project notes: [FORK.md](FORK.md).
 
 ## Fork releases (2.22.5-gog.\*\*\*)
 
+### 2.22.5-gog.11
+
+**AppImage:** [Heroic-2.22.5-gog.11-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.11/Heroic-2.22.5-gog.11-linux-x86_64.AppImage)
+
+- Store search drops Steam tools typed as games (Creation Kit, REDkit) and GOG packs/toolkits
+- Steam appdetails results are cached during search; short titles like Portal/Doom keep fewer weak matches
+- Clear while editing a linked sideload restores title/art; genres and requirements are saved on the sideload so Clear Cache offline does not drop them
+- Editing the title after a store pick keeps punctuation; longer GOG titles fit the title field
+- Native Linux GOG sideloads use Linux requirements; Steam day-first release dates parse cleanly
+- Source zip and tar for this tag are on the release page with the AppImage
+
 ### 2.22.5-gog.10
 
 **AppImage:** [Heroic-2.22.5-gog.10-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.10/Heroic-2.22.5-gog.10-linux-x86_64.AppImage)

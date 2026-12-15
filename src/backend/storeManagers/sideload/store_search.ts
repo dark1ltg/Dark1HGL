@@ -5,14 +5,59 @@ import { stripMarkup } from 'backend/wiki_game_info/pcgamingwiki/page_details'
 import {
   extraInfoFromGog,
   extraInfoFromSteamData,
-  fetchSteamAppDetails
+  fetchSteamAppDetails,
+  isSteamPlayableGame,
+  looksLikeSteamNonGameName
 } from './extra_info'
-import { sideloadExtraInfoStore } from './extra_info_store'
+import {
+  purgeLegacySideloadExtraInfoKeys,
+  sideloadExtraInfoStore
+} from './extra_info_store'
 
 const requestHeaders = {
   'User-Agent':
     'Dark1HGL/2.22.5 (https://github.com/dark1ltg/Dark1HGL; sideload store search)'
 }
+
+const softTitleTokens = new Set([
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+  '10',
+  'special',
+  'edition',
+  'remastered',
+  'remaster',
+  'definitive',
+  'complete',
+  'goty',
+  'anniversary',
+  'game',
+  'year',
+  'deluxe',
+  'ultimate',
+  'enhanced',
+  'hd',
+  'vr',
+  'directors',
+  'director',
+  'cut',
+  'redux',
+  'legendary',
+  'collection',
+  'bundle',
+  'premium',
+  'gold',
+  'standard',
+  'digital',
+  'expanded'
+])
 
 export async function searchSideloadStores(
   title: string
@@ -21,7 +66,10 @@ export async function searchSideloadStores(
   if (!query) return []
 
   const [steam, gog] = await Promise.all([searchSteam(query), searchGog(query)])
-  return [...gog, ...steam].filter((hit) => titleMatchesQuery(query, hit.title))
+  const hits = [...gog, ...steam].filter((hit) =>
+    titleMatchesQuery(query, hit.title)
+  )
+  return filterWeakTitleMatches(query, hits)
 }
 
 const romanNumerals: Record<string, string> = {
@@ -40,12 +88,55 @@ const romanNumerals: Record<string, string> = {
 const titleStopWords = new Set(['the', 'a', 'an', 'of', 'and', 'for', 'to'])
 
 export function titleMatchesQuery(query: string, title: string): boolean {
+  return titleMatchScore(query, title) > 0
+}
+
+export function titleMatchScore(query: string, title: string): number {
   const queryTokens = titleTokens(query).filter(
     (token) => !titleStopWords.has(token)
   )
-  if (!queryTokens.length) return false
-  const titleTokensSet = new Set(titleTokens(title))
-  return queryTokens.every((token) => titleTokensSet.has(token))
+  if (!queryTokens.length) return 0
+  const titleToks = titleTokens(title)
+  const titleTokensSet = new Set(titleToks)
+  if (!queryTokens.every((token) => titleTokensSet.has(token))) return 0
+
+  if (arraysEqual(titleToks, queryTokens)) return 100
+
+  const prefixIndex = indexOfTokenSequence(titleToks, queryTokens)
+  if (prefixIndex === 0) {
+    const rest = titleToks.slice(queryTokens.length)
+    if (rest.every((token) => softTitleTokens.has(token))) return 90
+    return 70
+  }
+
+  if (prefixIndex > 0) {
+    const before = titleToks.slice(0, prefixIndex)
+    const after = titleToks.slice(prefixIndex + queryTokens.length)
+    if (
+      after.every((token) => softTitleTokens.has(token)) &&
+      before.some((token) => /^\d+$/.test(token) || romanNumerals[token])
+    ) {
+      return 60
+    }
+    if (queryTokens.length === 1) return 20
+    return 40
+  }
+
+  return 20
+}
+
+export function filterWeakTitleMatches<T extends { title: string }>(
+  query: string,
+  hits: T[]
+): T[] {
+  if (!hits.length) return hits
+  const scored = hits.map((hit) => ({
+    hit,
+    score: titleMatchScore(query, hit.title)
+  }))
+  const best = Math.max(...scored.map((row) => row.score))
+  const threshold = best >= 90 ? 85 : 55
+  return scored.filter((row) => row.score >= threshold).map((row) => row.hit)
 }
 
 function titleTokens(value: string): string[] {
@@ -57,6 +148,20 @@ function titleTokens(value: string): string[] {
     .split(/\s+/)
     .filter(Boolean)
     .map((token) => romanNumerals[token] || token)
+}
+
+function indexOfTokenSequence(haystack: string[], needle: string[]): number {
+  if (!needle.length || needle.length > haystack.length) return -1
+  for (let i = 0; i <= haystack.length - needle.length; i++) {
+    if (needle.every((token, offset) => haystack[i + offset] === token)) {
+      return i
+    }
+  }
+  return -1
+}
+
+function arraysEqual(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index])
 }
 
 async function searchSteam(title: string): Promise<SideloadStoreHit[]> {
@@ -75,13 +180,17 @@ async function searchSteam(title: string): Promise<SideloadStoreHit[]> {
       tiny_image?: string
     }> = data?.items ?? []
     const hits = items.filter(
-      (item) => item.type === 'app' && item.id && item.name
+      (item) =>
+        item.type === 'app' &&
+        item.id &&
+        item.name &&
+        !looksLikeSteamNonGameName(item.name)
     )
     const games = await Promise.all(
       hits.map(async (item) => {
         try {
           const details = await fetchSteamAppDetails(String(item.id))
-          if (details?.type !== 'game') return null
+          if (!details || !isSteamPlayableGame(details)) return null
           return {
             store: 'steam' as const,
             id: String(item.id),
@@ -103,6 +212,8 @@ async function searchSteam(title: string): Promise<SideloadStoreHit[]> {
     return []
   }
 }
+
+const gogExcludedProductTypes = new Set(['dlc', 'pack'])
 
 async function searchGog(title: string): Promise<SideloadStoreHit[]> {
   try {
@@ -127,7 +238,12 @@ async function searchGog(title: string): Promise<SideloadStoreHit[]> {
     return products
       .filter(
         (product) =>
-          product.id && product.title && product.productType !== 'dlc'
+          product.id &&
+          product.title &&
+          !gogExcludedProductTypes.has(
+            (product.productType || '').toLowerCase()
+          ) &&
+          !looksLikeGogNonGameTitle(product.title)
       )
       .map((product) => ({
         store: 'gog' as const,
@@ -141,12 +257,17 @@ async function searchGog(title: string): Promise<SideloadStoreHit[]> {
   }
 }
 
+function looksLikeGogNonGameTitle(title: string): boolean {
+  return /\b(toolkit|modding tools|creation kit|redkit)\b/i.test(title)
+}
+
 export async function getSideloadStoreDetails(
   store: 'steam' | 'gog',
-  id: string
+  id: string,
+  platform?: string
 ): Promise<SideloadStoreDetails | null> {
   if (!id) return null
-  if (store === 'gog') return gogDetails(id)
+  if (store === 'gog') return gogDetails(id, platform)
   return steamDetails(id)
 }
 
@@ -166,8 +287,11 @@ async function steamDetails(id: string): Promise<SideloadStoreDetails | null> {
   }
 }
 
-async function gogDetails(id: string): Promise<SideloadStoreDetails | null> {
-  const extra = await extraInfoFromGog(id)
+async function gogDetails(
+  id: string,
+  platform?: string
+): Promise<SideloadStoreDetails | null> {
+  const extra = await extraInfoFromGog(id, platform)
   const product = await axiosClient
     .get(`https://api.gog.com/products/${id}`, {
       params: { locale: 'en-US' },
@@ -224,20 +348,50 @@ function emptyExtra(data: {
 export async function getSelectedSideloadExtraInfo(
   store: 'steam' | 'gog',
   id: string,
-  appName: string
+  appName: string,
+  platform?: string,
+  savedExtra?: ExtraInfo
 ): Promise<ExtraInfo> {
+  purgeLegacySideloadExtraInfoKeys()
   const cacheKey = `${appName}:${store}:${id}`
   const cached = sideloadExtraInfoStore.get(cacheKey)
   if (cached?.about?.description) return cached
 
-  const details = await getSideloadStoreDetails(store, id)
-  const extra = details?.extra || {
-    about: { description: '', shortDescription: '' },
-    reqs: [],
-    storeUrl: ''
+  try {
+    const details = await getSideloadStoreDetails(store, id, platform)
+    const extra = details?.extra || {
+      about: { description: '', shortDescription: '' },
+      reqs: [],
+      storeUrl: ''
+    }
+    if (extra.about?.description) {
+      sideloadExtraInfoStore.set(cacheKey, extra)
+    }
+    return mergeSavedExtra(extra, savedExtra)
+  } catch {
+    return mergeSavedExtra(
+      {
+        about: { description: '', shortDescription: '' },
+        reqs: [],
+        storeUrl: ''
+      },
+      savedExtra
+    )
   }
-  if (extra.about?.description) {
-    sideloadExtraInfoStore.set(cacheKey, extra)
+}
+
+function mergeSavedExtra(extra: ExtraInfo, saved?: ExtraInfo): ExtraInfo {
+  if (!saved) return extra
+  return {
+    about: {
+      description: extra.about?.description || saved.about?.description || '',
+      shortDescription:
+        extra.about?.shortDescription || saved.about?.shortDescription || ''
+    },
+    reqs: extra.reqs?.length ? extra.reqs : saved.reqs || [],
+    genres: extra.genres?.length ? extra.genres : saved.genres,
+    releaseDate: extra.releaseDate || saved.releaseDate,
+    storeUrl: extra.storeUrl || saved.storeUrl,
+    changelog: extra.changelog || saved.changelog
   }
-  return extra
 }

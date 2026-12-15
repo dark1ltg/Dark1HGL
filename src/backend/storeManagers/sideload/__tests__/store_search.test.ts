@@ -1,5 +1,11 @@
 import { axiosClient } from 'backend/utils'
-import { searchSideloadStores, titleMatchesQuery } from '../store_search'
+import {
+  filterWeakTitleMatches,
+  searchSideloadStores,
+  titleMatchesQuery,
+  titleMatchScore
+} from '../store_search'
+import { clearSteamAppDetailsCache } from '../extra_info'
 
 jest.mock('backend/logger')
 jest.mock('backend/storeManagers', () => ({
@@ -12,16 +18,19 @@ jest.mock('backend/storeManagers', () => ({
   }
 }))
 
-const steamTypes: Record<string, string> = {
-  '489830': 'game',
-  '611670': 'game',
-  '365720': 'mod',
-  '1240360': 'music',
-  '1746860': 'dlc'
+const steamTypes: Record<string, { type: string; genres?: string[] }> = {
+  '489830': { type: 'game', genres: ['RPG'] },
+  '611670': { type: 'game', genres: ['RPG'] },
+  '365720': { type: 'mod' },
+  '1240360': { type: 'music' },
+  '1746860': { type: 'dlc' },
+  '1946180': { type: 'game', genres: ['Game Development'] },
+  '2684660': { type: 'game', genres: ['Game Development'] }
 }
 
 describe('searchSideloadStores', () => {
   beforeEach(() => {
+    clearSteamAppDetailsCache()
     jest.spyOn(axiosClient, 'get').mockReset()
   })
 
@@ -68,6 +77,18 @@ describe('searchSideloadStores', () => {
                 coverVertical: ''
               },
               {
+                id: '1801825368',
+                title: 'The Elder Scrolls V: Skyrim Anniversary Edition',
+                productType: 'pack',
+                coverVertical: ''
+              },
+              {
+                id: '2100574330',
+                title: "Baldur's Gate 3 Toolkit",
+                productType: 'pack',
+                coverVertical: ''
+              },
+              {
                 id: '3',
                 title: 'Heroes of Spyria',
                 productType: 'game',
@@ -81,11 +102,18 @@ describe('searchSideloadStores', () => {
         const id = String(
           (config as { params?: { appids?: string } })?.params?.appids || ''
         )
+        const meta = steamTypes[id] || { type: 'game', genres: ['Action'] }
         return {
           data: {
             [id]: {
               success: true,
-              data: { type: steamTypes[id] || 'game', name: id }
+              data: {
+                type: meta.type,
+                name: id,
+                genres: (meta.genres || []).map((description) => ({
+                  description
+                }))
+              }
             }
           }
         } as never
@@ -139,6 +167,18 @@ describe('searchSideloadStores', () => {
               id: 1746860,
               name: 'The Elder Scrolls V: Skyrim Anniversary Upgrade',
               tiny_image: ''
+            },
+            {
+              type: 'app',
+              id: 1946180,
+              name: 'Skyrim Special Edition: Creation Kit',
+              tiny_image: ''
+            },
+            {
+              type: 'app',
+              id: 2684660,
+              name: 'The Witcher 3 REDkit',
+              tiny_image: ''
             }
           ]
         }
@@ -175,6 +215,50 @@ describe('searchSideloadStores', () => {
       }
     ])
   })
+
+  test('caches Steam appdetails across search hits with the same id', async () => {
+    const get = jest
+      .spyOn(axiosClient, 'get')
+      .mockImplementation(async (url) => {
+        const href = String(url)
+        if (href.includes('catalog.gog.com')) {
+          return { data: { products: [] } } as never
+        }
+        if (href.includes('appdetails')) {
+          return {
+            data: {
+              '400': {
+                success: true,
+                data: {
+                  type: 'game',
+                  name: 'Portal',
+                  genres: [{ description: 'Action' }]
+                }
+              }
+            }
+          } as never
+        }
+        return {
+          data: {
+            items: [
+              {
+                type: 'app',
+                id: 400,
+                name: 'Portal',
+                tiny_image: ''
+              }
+            ]
+          }
+        } as never
+      })
+
+    await searchSideloadStores('Portal')
+    await searchSideloadStores('Portal')
+    const appdetailsCalls = get.mock.calls.filter((call) =>
+      String(call[0]).includes('appdetails')
+    )
+    expect(appdetailsCalls).toHaveLength(1)
+  })
 })
 
 describe('titleMatchesQuery', () => {
@@ -187,5 +271,24 @@ describe('titleMatchesQuery', () => {
     expect(titleMatchesQuery('Dark Souls III', 'Darksiders III')).toBe(false)
     expect(titleMatchesQuery('Portal 2', 'Total War: SHOGUN 2')).toBe(false)
     expect(titleMatchesQuery('Half-Life', 'PRISON OF HUSKS')).toBe(false)
+  })
+
+  test('drops weak short-title token matches', () => {
+    expect(titleMatchScore('Portal', 'Portal')).toBe(100)
+    expect(titleMatchScore('Portal', 'Portal 2')).toBe(90)
+    expect(titleMatchScore('Portal', 'Portal Knights')).toBe(70)
+    expect(titleMatchScore('Portal', 'Bridge Constructor Portal')).toBe(20)
+    expect(titleMatchScore('Doom', 'Hand of Doom')).toBe(20)
+    expect(
+      titleMatchScore('Skyrim', 'The Elder Scrolls V: Skyrim Special Edition')
+    ).toBe(60)
+
+    const filtered = filterWeakTitleMatches('Portal', [
+      { title: 'Portal' },
+      { title: 'Portal 2' },
+      { title: 'Portal Knights' },
+      { title: 'Bridge Constructor Portal' }
+    ])
+    expect(filtered.map((hit) => hit.title)).toEqual(['Portal', 'Portal 2'])
   })
 })
