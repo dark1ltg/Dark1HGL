@@ -2,7 +2,11 @@ import { axiosClient } from 'backend/utils'
 import { logError, LogPrefix } from 'backend/logger'
 import { ExtraInfo, SideloadStoreDetails, SideloadStoreHit } from 'common/types'
 import { stripMarkup } from 'backend/wiki_game_info/pcgamingwiki/page_details'
-import { extraInfoFromGog, extraInfoFromSteam } from './extra_info'
+import {
+  extraInfoFromGog,
+  extraInfoFromSteamData,
+  fetchSteamAppDetails
+} from './extra_info'
 import { sideloadExtraInfoStore } from './extra_info_store'
 
 const requestHeaders = {
@@ -17,7 +21,42 @@ export async function searchSideloadStores(
   if (!query) return []
 
   const [steam, gog] = await Promise.all([searchSteam(query), searchGog(query)])
-  return [...gog, ...steam]
+  return [...gog, ...steam].filter((hit) => titleMatchesQuery(query, hit.title))
+}
+
+const romanNumerals: Record<string, string> = {
+  i: '1',
+  ii: '2',
+  iii: '3',
+  iv: '4',
+  v: '5',
+  vi: '6',
+  vii: '7',
+  viii: '8',
+  ix: '9',
+  x: '10'
+}
+
+const titleStopWords = new Set(['the', 'a', 'an', 'of', 'and', 'for', 'to'])
+
+export function titleMatchesQuery(query: string, title: string): boolean {
+  const queryTokens = titleTokens(query).filter(
+    (token) => !titleStopWords.has(token)
+  )
+  if (!queryTokens.length) return false
+  const titleTokensSet = new Set(titleTokens(title))
+  return queryTokens.every((token) => titleTokensSet.has(token))
+}
+
+function titleTokens(value: string): string[] {
+  return value
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => romanNumerals[token] || token)
 }
 
 async function searchSteam(title: string): Promise<SideloadStoreHit[]> {
@@ -35,14 +74,30 @@ async function searchSteam(title: string): Promise<SideloadStoreHit[]> {
       id?: number
       tiny_image?: string
     }> = data?.items ?? []
-    return items
-      .filter((item) => item.type === 'app' && item.id && item.name)
-      .map((item) => ({
-        store: 'steam' as const,
-        id: String(item.id),
-        title: item.name || '',
-        image: item.tiny_image || ''
-      }))
+    const hits = items.filter(
+      (item) => item.type === 'app' && item.id && item.name
+    )
+    const games = await Promise.all(
+      hits.map(async (item) => {
+        try {
+          const details = await fetchSteamAppDetails(String(item.id))
+          if (details?.type !== 'game') return null
+          return {
+            store: 'steam' as const,
+            id: String(item.id),
+            title: item.name || '',
+            image: item.tiny_image || ''
+          }
+        } catch (error) {
+          logError(
+            ['Steam store type check failed', error],
+            LogPrefix.ExtraGameInfo
+          )
+          return null
+        }
+      })
+    )
+    return games.filter((hit) => hit !== null)
   } catch (error) {
     logError(['Steam store search failed', error], LogPrefix.ExtraGameInfo)
     return []
@@ -96,25 +151,17 @@ export async function getSideloadStoreDetails(
 }
 
 async function steamDetails(id: string): Promise<SideloadStoreDetails | null> {
-  const { data } = await axiosClient.get(
-    'https://store.steampowered.com/api/appdetails',
-    {
-      params: { appids: id, l: 'english' },
-      headers: requestHeaders
-    }
-  )
-  const app = data?.[id]
-  if (!app?.success || !app.data) return null
-  const extra = (await extraInfoFromSteam(id)) || emptyExtra(app.data)
-  const title = app.data.name || ''
+  const data = await fetchSteamAppDetails(id)
+  if (!data) return null
+  const extra = extraInfoFromSteamData(id, data) || emptyExtra(data)
   return {
     store: 'steam',
     id,
-    title,
+    title: data.name || '',
     description:
-      extra.about?.description || stripMarkup(app.data.short_description || ''),
+      extra.about?.description || stripMarkup(data.short_description || ''),
     artSquare: `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/library_600x900.jpg`,
-    artCover: app.data.header_image || '',
+    artCover: data.header_image || '',
     extra
   }
 }
@@ -181,7 +228,7 @@ export async function getSelectedSideloadExtraInfo(
 ): Promise<ExtraInfo> {
   const cacheKey = `${appName}:${store}:${id}`
   const cached = sideloadExtraInfoStore.get(cacheKey)
-  if (cached?.about?.description && cached.reqs?.length) return cached
+  if (cached?.about?.description) return cached
 
   const details = await getSideloadStoreDetails(store, id)
   const extra = details?.extra || {
@@ -189,7 +236,7 @@ export async function getSelectedSideloadExtraInfo(
     reqs: [],
     storeUrl: ''
   }
-  if (extra.about?.description && extra.reqs.length) {
+  if (extra.about?.description) {
     sideloadExtraInfoStore.set(cacheKey, extra)
   }
   return extra

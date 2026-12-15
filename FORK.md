@@ -15,7 +15,7 @@ Not an official Heroic release channel. Upstream Discord / Patreon / Flathub do 
 
 ## Current release
 
-- Version: **2.22.5-gog.9**
+- Version: **2.22.5-gog.10**
 - Releases: https://github.com/dark1ltg/Dark1HGL/releases/latest
 
 ## Features vs upstream Heroic
@@ -31,7 +31,9 @@ Not an official Heroic release channel. Upstream Discord / Patreon / Flathub do 
 - False “New Version Available” badge fixed when import omitted build checksum
 - Imported GOG games keep GOG description, genres, and system requirements
 - Add Game has a Store details menu under the title. Searching uses the typed title against Steam and GOG and lists the matching games so a version can be chosen, including separate Skyrim editions. The chosen game fills the title, images, description, genres, and Minimum/Recommended requirements
-- Those chosen store details stay cached until Clear Cache. A lookup that is missing the description or the requirements is fetched again
+- Store search keeps Steam games and GOG titles that contain the typed words, so unrelated catalog hits and Steam DLC, mods, and soundtracks are left out
+- Choosing a game keeps the store title punctuation. Clear restores the title and images from before that choice
+- Those chosen store details stay cached until Clear Cache when a description was found, including a game that has no requirements
 
 ### Download queue & GOG updates
 

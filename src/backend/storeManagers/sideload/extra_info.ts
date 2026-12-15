@@ -55,9 +55,21 @@ export async function extraInfoFromGog(
   }
 }
 
-export async function extraInfoFromSteam(
+export interface SteamAppDetails {
+  type?: string
+  name?: string
+  about_the_game?: string
+  detailed_description?: string
+  short_description?: string
+  header_image?: string
+  genres?: Array<{ description?: string }>
+  pc_requirements?: { minimum?: string; recommended?: string }
+  release_date?: { date?: string }
+}
+
+export async function fetchSteamAppDetails(
   steamId: string
-): Promise<ExtraInfo | null> {
+): Promise<SteamAppDetails | null> {
   const { data } = await axiosClient.get(
     'https://store.steampowered.com/api/appdetails',
     {
@@ -66,25 +78,42 @@ export async function extraInfoFromSteam(
     }
   )
   const app = data?.[steamId]
-  if (!app?.success || app.data?.type !== 'game') return null
+  if (!app?.success || !app.data) return null
+  return app.data
+}
+
+export async function extraInfoFromSteam(
+  steamId: string
+): Promise<ExtraInfo | null> {
+  const details = await fetchSteamAppDetails(steamId)
+  if (!details) return null
+  return extraInfoFromSteamData(steamId, details)
+}
+
+export function extraInfoFromSteamData(
+  steamId: string,
+  data: SteamAppDetails
+): ExtraInfo | null {
+  if (data.type !== 'game') return null
 
   const description = stripMarkup(
-    app.data.about_the_game ||
-      app.data.detailed_description ||
-      app.data.short_description ||
+    data.about_the_game ||
+      data.detailed_description ||
+      data.short_description ||
       ''
   )
-  const genres = (app.data.genres || [])
-    .map((genre: { description?: string }) => genre.description || '')
+  const genres = (data.genres || [])
+    .map((genre) => genre.description || '')
     .filter(Boolean)
 
   return {
     about: {
       description,
-      shortDescription: stripMarkup(app.data.short_description || '')
+      shortDescription: stripMarkup(data.short_description || '')
     },
-    reqs: reqsFromSteam(app.data.pc_requirements),
+    reqs: reqsFromSteam(data.pc_requirements),
     genres,
+    releaseDate: data.release_date?.date || undefined,
     storeUrl: `https://store.steampowered.com/app/${steamId}`
   }
 }

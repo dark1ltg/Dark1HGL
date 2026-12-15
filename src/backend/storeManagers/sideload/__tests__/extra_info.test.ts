@@ -28,6 +28,7 @@ describe('extraInfoFromSteam', () => {
             about_the_game: 'Hades is a rogue-like dungeon crawler.',
             short_description: 'Hades is a rogue-like dungeon crawler.',
             genres: [{ description: 'Action' }, { description: 'RPG' }],
+            release_date: { date: 'Sep 17, 2020' },
             pc_requirements: {
               minimum:
                 '<ul><li><strong>OS:</strong> Windows 10</li><li><strong>Hard Disk Space:</strong> 15 GB</li><li><strong>Video Card:</strong> GTX 660</li></ul>',
@@ -48,6 +49,7 @@ describe('extraInfoFromSteam', () => {
       { title: 'Storage', minimum: '15 GB', recommended: '20 GB' }
     ])
     expect(extra?.storeUrl).toBe('https://store.steampowered.com/app/1145360')
+    expect(extra?.releaseDate).toBe('Sep 17, 2020')
   })
 
   test('keeps a prose Steam requirement block as one row', async () => {

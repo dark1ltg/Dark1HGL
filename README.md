@@ -24,7 +24,7 @@ This is **not** the official Heroic project and is **not** supported on Heroic�
 | Update badge        | Fresh imports no longer all show “New Version Available” when the build checksum was missing                                                                                                                                                                                              |
 | Redistributables    | Sync only when needed (not on every update)                                                                                                                                                                                                                                               |
 | Download queue      | Game updates can run ahead of redistributables; running games stay visible                                                                                                                                                                                                                |
-| Sideload info       | Add Game has a Store details menu under the title. It searches Steam and GOG for that title and shows the matching games, including separate versions such as Skyrim Special Edition and Skyrim VR. Choosing a game fills the title, images, description, genres, and system requirements |
+| Sideload info       | Add Game has a Store details menu under the title. It searches Steam and GOG for that title and shows matching games, including separate versions such as Skyrim Special Edition and Skyrim VR. Unrelated catalog hits and Steam DLC, mods, and soundtracks are left out. Choosing a game fills the title, images, description, genres, and system requirements |
 | Progress UI         | Bytes written; disk reads when percent stalls; update/install logs in Report a problem                                                                                                                                                                                                    |
 | gogdl (linux x64)   | Vendored **1.3.2** with cache-delete ordering fix ([#100](https://github.com/Heroic-Games-Launcher/heroic-gogdl/issues/100))                                                                                                                                                              |
 | Releases            | **x86_64 Linux AppImage only** — no Flatpak, Windows, macOS, or arm64 packages                                                                                                                                                                                                            |
@@ -38,7 +38,7 @@ Epic/Amazon/Wine code still exists in the tree (inherited from Heroic). **This p
 2. `chmod +x Heroic-*-linux-x86_64.AppImage`
 3. Run it
 
-**Current latest:** [2.22.5-gog.9](https://github.com/dark1ltg/Dark1HGL/releases/tag/v2.22.5-gog.9) — sideload wiki lookup matches a dropped apostrophe and leaves a shared game name unmatched when two wiki games use it, plus the gog.8 wiki details, cache, and gog.7 download and library fixes.
+**Current latest:** [2.22.5-gog.10](https://github.com/dark1ltg/Dark1HGL/releases/tag/v2.22.5-gog.10) — Add Game Store details searches Steam and GOG, keeps matching games, and fills the chosen title, images, description, genres, and requirements.
 
 ## Development
 

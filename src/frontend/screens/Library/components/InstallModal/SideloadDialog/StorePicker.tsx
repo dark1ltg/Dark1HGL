@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faSearch, faSpinner } from '@fortawesome/free-solid-svg-icons'
@@ -23,11 +23,14 @@ export default function StorePicker({
   const [loading, setLoading] = useState(false)
   const [hits, setHits] = useState<SideloadStoreHit[]>([])
   const [error, setError] = useState('')
+  const searchId = useRef(0)
 
-  async function search() {
-    const query = title.trim()
+  async function search(queryTitle = title) {
+    const query = queryTitle.trim()
+    const id = ++searchId.current
     if (!query) {
       setHits([])
+      setLoading(false)
       setError(t('sideload.store.need-title', 'Enter a title to search.'))
       return
     }
@@ -35,21 +38,27 @@ export default function StorePicker({
     setError('')
     try {
       const results = await window.api.searchSideloadStores(query)
+      if (id !== searchId.current) return
       setHits(results)
       if (!results.length) {
         setError(t('sideload.store.none', 'No Steam or GOG games found.'))
       }
     } catch (err) {
+      if (id !== searchId.current) return
       window.api.logError(`${err}`)
       setError(t('sideload.store.failed', 'Store search failed.'))
     } finally {
-      setLoading(false)
+      if (id === searchId.current) setLoading(false)
     }
   }
 
   useEffect(() => {
-    if (open && title.trim()) void search()
-  }, [open])
+    if (!open) return
+    const timer = window.setTimeout(() => {
+      void search(title)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [open, title])
 
   async function choose(hit: SideloadStoreHit) {
     setLoading(true)
@@ -80,13 +89,7 @@ export default function StorePicker({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary
-        onClick={() => {
-          if (!open && title.trim()) void search()
-        }}
-      >
-        {t('sideload.store.summary', 'Store details')}
-      </summary>
+      <summary>{t('sideload.store.summary', 'Store details')}</summary>
       <p className="storePickerHelp">
         {t(
           'sideload.store.help',

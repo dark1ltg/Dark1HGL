@@ -5,7 +5,6 @@ export const sideloadExtraInfoStore = new CacheStore<ExtraInfo>(
   'sideload_extrainfo',
   null,
   {
-    invalidateCheck: (data) =>
-      Boolean(data.about?.description && data.reqs?.length)
+    invalidateCheck: (data) => Boolean(data.about?.description)
   }
 )

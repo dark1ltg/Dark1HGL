@@ -78,6 +78,11 @@ export default function SideloadDialog({
   >()
   const [sideloadStoreId, setSideloadStoreId] = useState('')
   const [selectedStoreLabel, setSelectedStoreLabel] = useState('')
+  const [storePickSnapshot, setStorePickSnapshot] = useState<{
+    title: string
+    imageUrl: string
+    heroUrl: string
+  } | null>(null)
   const editMode = Boolean(appName)
 
   const { refreshLibrary, platform } = useContext(ContextProvider)
@@ -435,7 +440,10 @@ export default function SideloadDialog({
                     'Add a title to your Game/App'
                   )}
                   onChange={(newValue) => handleTitle(newValue)}
-                  onBlur={async () => searchImage()}
+                  onBlur={async () => {
+                    if (storePickSnapshot) return
+                    await searchImage()
+                  }}
                   htmlId="sideload-title"
                   value={title}
                   maxLength={120}
@@ -447,9 +455,10 @@ export default function SideloadDialog({
                     details: SideloadStoreDetails,
                     hit: SideloadStoreHit
                   ) => {
-                    const nextTitle = removeSpecialcharacters(
-                      details.title || hit.title
-                    )
+                    if (!storePickSnapshot) {
+                      setStorePickSnapshot({ title, imageUrl, heroUrl })
+                    }
+                    const nextTitle = (details.title || hit.title).trim()
                     if (nextTitle) setTitle(nextTitle)
                     setDescription(details.description)
                     setSideloadStore(details.store)
@@ -465,6 +474,12 @@ export default function SideloadDialog({
                     if (cover) setHeroUrl(cover)
                   }}
                   onClear={() => {
+                    if (storePickSnapshot) {
+                      setTitle(storePickSnapshot.title)
+                      setImageUrl(storePickSnapshot.imageUrl)
+                      setHeroUrl(storePickSnapshot.heroUrl)
+                    }
+                    setStorePickSnapshot(null)
                     setSideloadStore(undefined)
                     setSideloadStoreId('')
                     setSelectedStoreLabel('')

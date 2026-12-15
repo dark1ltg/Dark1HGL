@@ -36,7 +36,7 @@ const ReleaseDate: React.FC<ReleaseDateProps> = ({ date, runnerDate }) => {
 
   const { t } = useTranslation()
 
-  if (!date || date[0] === '' || date.length === 0) {
+  if ((!date || date[0] === '' || date.length === 0) && !runnerDate) {
     return null
   }
 
@@ -44,8 +44,10 @@ const ReleaseDate: React.FC<ReleaseDateProps> = ({ date, runnerDate }) => {
     let windowsReleaseDate = runnerDate
 
     if (!windowsReleaseDate) {
-      for (let i = 0; i < date.length; i++) {
-        const [platformName, releaseDate] = date[i].split(': ')
+      for (let i = 0; i < (date?.length || 0); i++) {
+        const entry = date?.[i]
+        if (!entry) continue
+        const [platformName, releaseDate] = entry.split(': ')
 
         if (platformName === 'Windows') {
           windowsReleaseDate = releaseDate

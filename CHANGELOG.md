@@ -10,10 +10,16 @@ Project notes: [FORK.md](FORK.md).
 
 ## Fork releases (2.22.5-gog.\*\*\*)
 
-### Unreleased
+### 2.22.5-gog.10
+
+**AppImage:** [Heroic-2.22.5-gog.10-linux-x86_64.AppImage](https://github.com/dark1ltg/Dark1HGL/releases/download/v2.22.5-gog.10/Heroic-2.22.5-gog.10-linux-x86_64.AppImage)
 
 - Add Game has a Store details menu under the title. It searches Steam and GOG for the typed title and lists the matching games so one can be chosen, including separate versions of the same game
 - The chosen game fills the title, images, description, genres, and Minimum/Recommended PC requirements. Sideload details are no longer guessed from the title alone
+- Store search keeps matching Steam games and GOG titles, and leaves out unrelated catalog hits plus Steam DLC, mods, and soundtracks
+- Choosing a store game keeps the store title punctuation. Clear restores the title and images from before that choice
+- A chosen description is cached even when the store page has no requirements. A store release date shows even when PCGamingWiki has no date
+- Source zip and tar for this tag are on the release page with the AppImage
 
 ### 2.22.5-gog.9
 
