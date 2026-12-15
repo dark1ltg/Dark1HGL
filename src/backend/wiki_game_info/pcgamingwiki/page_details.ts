@@ -17,10 +17,30 @@ function normalizeTitle(title: string): string {
     .trim()
 }
 
+function compactTitle(title: string): string {
+  return normalizeTitle(title).replace(/ /g, '')
+}
+
 export function titlesMatch(left: string, right: string): boolean {
   const a = normalizeTitle(left)
   const b = normalizeTitle(right)
-  return Boolean(a) && a === b
+  if (!a || !b) return false
+  return a === b || compactTitle(left) === compactTitle(right)
+}
+
+export function titleContainsLibraryPhrase(
+  pageTitle: string,
+  libraryTitle: string
+): boolean {
+  const page = withoutLeadingThe(normalizeTitle(pageTitle))
+  const library = withoutLeadingThe(normalizeTitle(libraryTitle))
+  if (!page || !library) return false
+  return (
+    page === library ||
+    page.startsWith(`${library} `) ||
+    page.endsWith(` ${library}`) ||
+    page.includes(` ${library} `)
+  )
 }
 
 const editionSuffix =

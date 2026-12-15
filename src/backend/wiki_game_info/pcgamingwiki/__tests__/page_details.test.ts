@@ -76,6 +76,9 @@ describe('PCGamingWiki page details', () => {
     expect(
       titlesMatch('DragonSword Awakening', 'DragonSword : Awakening')
     ).toBe(true)
+    expect(
+      titlesMatch('Dragon Sword Awakening', 'DragonSword: Awakening')
+    ).toBe(true)
   })
 
   test('accepts edition suffixes and rejects sequel titles', () => {

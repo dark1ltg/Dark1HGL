@@ -1,6 +1,7 @@
 import { axiosClient } from 'backend/utils'
 import {
   stripEditionSuffix,
+  titleContainsLibraryPhrase,
   titlesCompatibleForLookup,
   titlesMatch,
   titlesUniquePrefixMatch
@@ -80,6 +81,7 @@ async function resolveTitleQuery(
     string,
     {
       pageid?: number
+      ns?: number
       title?: string
       missing?: string
       pageprops?: { disambiguation?: string }
@@ -88,7 +90,11 @@ async function resolveTitleQuery(
   const page = Object.values(pages).find(
     (entry) => entry.pageid && entry.pageid > 0 && entry.missing === undefined
   )
-  if (!page?.pageid || page.pageprops?.disambiguation !== undefined) {
+  if (
+    !page?.pageid ||
+    page.pageprops?.disambiguation !== undefined ||
+    !isGameNamespace(page)
+  ) {
     return null
   }
   return loadPage(String(page.pageid), page.title || candidate)
@@ -98,23 +104,7 @@ async function resolveSearchTitle(
   searchTitle: string,
   libraryTitle = searchTitle
 ): Promise<ResolvedPCGamingWikiPage | null> {
-  const { data } = await axiosClient.get(
-    'https://www.pcgamingwiki.com/w/api.php',
-    {
-      params: {
-        action: 'query',
-        list: 'search',
-        srsearch: searchTitle.replace(' -', ':'),
-        srlimit: 20,
-        format: 'json'
-      },
-      headers: requestHeaders
-    }
-  )
-
-  const results: Array<{ pageid?: string | number; title?: string }> =
-    data?.query?.search ?? []
-  const hits = results.filter((result) => result.pageid && result.title)
+  const hits = await searchHits(searchTitle)
   if (!hits.length) return null
 
   const pages = await canonicalizeSearchHits(hits)
@@ -126,6 +116,48 @@ async function resolveSearchTitle(
 interface SearchHit {
   pageid?: string | number
   title?: string
+}
+
+async function searchHits(searchTitle: string): Promise<SearchHit[]> {
+  for (const query of searchQueries(searchTitle)) {
+    const { data } = await axiosClient.get(
+      'https://www.pcgamingwiki.com/w/api.php',
+      {
+        params: {
+          action: 'query',
+          list: 'search',
+          srsearch: query,
+          srlimit: 20,
+          format: 'json'
+        },
+        headers: requestHeaders
+      }
+    )
+    const results: Array<{ pageid?: string | number; title?: string }> =
+      data?.query?.search ?? []
+    const hits = results.filter((result) => result.pageid && result.title)
+    if (hits.length) return hits
+  }
+  return []
+}
+
+function searchQueries(title: string): string[] {
+  const queries = new Set<string>()
+  const base = title.replace(' -', ':').trim()
+  if (base) queries.add(base)
+
+  const tokens = base.split(/\s+/).filter(Boolean)
+  for (let index = 0; index < tokens.length - 1; index++) {
+    const joined = [...tokens]
+    joined.splice(index, 2, `${tokens[index]}${tokens[index + 1]}`)
+    queries.add(joined.join(' '))
+  }
+  return [...queries]
+}
+
+function isGameNamespace(page: { ns?: number; title?: string }): boolean {
+  if (page.ns !== undefined && page.ns !== 0) return false
+  return !/^series:/i.test(page.title || '')
 }
 
 interface CanonicalWikiPage {
@@ -175,6 +207,7 @@ async function canonicalizeSearchHits(
     string,
     {
       pageid?: number
+      ns?: number
       title?: string
       missing?: string
       pageprops?: { disambiguation?: string }
@@ -207,7 +240,8 @@ async function canonicalizeSearchHits(
       !page?.pageid ||
       page.pageid < 1 ||
       page.missing !== undefined ||
-      page.pageprops?.disambiguation !== undefined
+      page.pageprops?.disambiguation !== undefined ||
+      !isGameNamespace(page)
     ) {
       continue
     }
@@ -260,7 +294,16 @@ function chooseUniqueSearchPage(
       titlesUniquePrefixMatch(page.searchTitle, libraryTitle) ||
       titlesUniquePrefixMatch(page.pageTitle, libraryTitle)
   )
-  return prefix.length === 1 ? prefix[0] : null
+  if (prefix.length !== 1) return null
+
+  const chosen = prefix[0]
+  const anotherGameFits = pages.some(
+    (page) =>
+      page.pageid !== chosen.pageid &&
+      (titleContainsLibraryPhrase(page.searchTitle, libraryTitle) ||
+        titleContainsLibraryPhrase(page.pageTitle, libraryTitle))
+  )
+  return anotherGameFits ? null : chosen
 }
 
 async function loadPage(
@@ -281,6 +324,7 @@ async function loadPage(
   const wikitext = page.data?.parse?.wikitext?.['*']
   const pageTitle = page.data?.parse?.title || fallbackTitle
   if (!wikitext) return null
+  if (!isGameNamespace({ title: pageTitle })) return null
   if (wikitext.includes('__DISAMBIG__')) return null
   const properties = page.data?.parse?.properties
   if (

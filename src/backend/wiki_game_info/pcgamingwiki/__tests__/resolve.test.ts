@@ -339,4 +339,274 @@ describe('resolvePCGamingWikiPage', () => {
 
     await expect(resolvePCGamingWikiPage('Example Game')).resolves.toBeNull()
   })
+
+  test('does not match Dead or Alive to the Xtreme Venus Vacation game', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (_url, config) => {
+      const params = (
+        config as {
+          params?: { action?: string; titles?: string; list?: string }
+        }
+      )?.params
+      if (params?.titles && !String(params.titles).includes('|')) {
+        return missingTitle() as never
+      }
+      if (params?.list === 'search') {
+        return {
+          data: {
+            query: {
+              search: [
+                { pageid: 97387, title: 'Dead or Alive 6' },
+                {
+                  pageid: 131566,
+                  title: 'Dead or Alive Xtreme Venus Vacation'
+                },
+                { pageid: 21264, title: 'Dead or Alive 5 Last Round' }
+              ]
+            }
+          }
+        } as never
+      }
+      if (params?.titles) {
+        return {
+          data: {
+            query: {
+              pages: {
+                '97387': { pageid: 97387, ns: 0, title: 'Dead or Alive 6' },
+                '131566': {
+                  pageid: 131566,
+                  ns: 0,
+                  title: 'Dead or Alive Xtreme Venus Vacation'
+                },
+                '21264': {
+                  pageid: 21264,
+                  ns: 0,
+                  title: 'Dead or Alive 5 Last Round'
+                }
+              }
+            }
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    await expect(resolvePCGamingWikiPage('Dead or Alive')).resolves.toBeNull()
+  })
+
+  test('does not match Venus Vacation when another Venus Vacation game also fits', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (_url, config) => {
+      const params = (
+        config as {
+          params?: { action?: string; titles?: string; list?: string }
+        }
+      )?.params
+      if (params?.titles && !String(params.titles).includes('|')) {
+        return missingTitle() as never
+      }
+      if (params?.list === 'search') {
+        return {
+          data: {
+            query: {
+              search: [
+                {
+                  pageid: 182702,
+                  title: 'Dead or Alive Xtreme: Venus Vacation'
+                },
+                {
+                  pageid: 203103,
+                  title: 'Venus Vacation Prism: Dead or Alive Xtreme'
+                },
+                {
+                  pageid: 131566,
+                  title: 'Dead or Alive Xtreme Venus Vacation'
+                }
+              ]
+            }
+          }
+        } as never
+      }
+      if (params?.titles) {
+        return {
+          data: {
+            query: {
+              redirects: [
+                {
+                  from: 'Dead or Alive Xtreme: Venus Vacation',
+                  to: 'Dead or Alive Xtreme Venus Vacation'
+                }
+              ],
+              pages: {
+                '131566': {
+                  pageid: 131566,
+                  ns: 0,
+                  title: 'Dead or Alive Xtreme Venus Vacation'
+                },
+                '203103': {
+                  pageid: 203103,
+                  ns: 0,
+                  title: 'Venus Vacation Prism: Dead or Alive Xtreme'
+                }
+              }
+            }
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    await expect(resolvePCGamingWikiPage('Venus Vacation')).resolves.toBeNull()
+  })
+
+  test('does not accept the Dragon Quest series page', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (_url, config) => {
+      const params = (
+        config as {
+          params?: { action?: string; titles?: string; list?: string }
+        }
+      )?.params
+      if (params?.titles === 'Dragon Quest') {
+        return {
+          data: {
+            query: {
+              redirects: [{ from: 'Dragon Quest', to: 'Series:Dragon Quest' }],
+              pages: {
+                '36577': {
+                  pageid: 36577,
+                  ns: 402,
+                  title: 'Series:Dragon Quest'
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (params?.titles && !String(params.titles).includes('|')) {
+        return missingTitle() as never
+      }
+      if (params?.list === 'search') {
+        return {
+          data: {
+            query: {
+              search: [
+                { pageid: 59144, title: 'Dragon Quest' },
+                { pageid: 29860, title: 'Dragon Quest Heroes' },
+                { pageid: 192868, title: 'Dragon Quest Builders' }
+              ]
+            }
+          }
+        } as never
+      }
+      if (String(params?.titles || '').includes('|')) {
+        return {
+          data: {
+            query: {
+              redirects: [{ from: 'Dragon Quest', to: 'Series:Dragon Quest' }],
+              pages: {
+                '36577': {
+                  pageid: 36577,
+                  ns: 402,
+                  title: 'Series:Dragon Quest'
+                },
+                '29860': {
+                  pageid: 29860,
+                  ns: 0,
+                  title: 'Dragon Quest Heroes'
+                },
+                '192868': {
+                  pageid: 192868,
+                  ns: 0,
+                  title: 'Dragon Quest Builders'
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (params?.action === 'parse') {
+        return {
+          data: {
+            parse: {
+              title: 'Series:Dragon Quest',
+              wikitext: { '*': '{{Seriesbox}}' }
+            }
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    await expect(resolvePCGamingWikiPage('Dragon Quest')).resolves.toBeNull()
+  })
+
+  test('finds DragonSword: Awakening when the imported title has a space', async () => {
+    jest.spyOn(axiosClient, 'get').mockImplementation(async (_url, config) => {
+      const params = (
+        config as {
+          params?: {
+            action?: string
+            titles?: string
+            list?: string
+            srsearch?: string
+          }
+        }
+      )?.params
+      if (params?.titles && !String(params.titles).includes('|')) {
+        return missingTitle() as never
+      }
+      if (
+        params?.list === 'search' &&
+        params.srsearch === 'Dragon Sword Awakening'
+      ) {
+        return { data: { query: { search: [] } } } as never
+      }
+      if (params?.list === 'search') {
+        return {
+          data: {
+            query: {
+              search: [
+                { pageid: 218908, title: 'DragonSword : Awakening' },
+                { pageid: 217473, title: 'DragonSword: Awakening' }
+              ]
+            }
+          }
+        } as never
+      }
+      if (String(params?.titles || '').includes('|')) {
+        return {
+          data: {
+            query: {
+              redirects: [
+                {
+                  from: 'DragonSword : Awakening',
+                  to: 'DragonSword: Awakening'
+                }
+              ],
+              pages: {
+                '217473': {
+                  pageid: 217473,
+                  ns: 0,
+                  title: 'DragonSword: Awakening'
+                }
+              }
+            }
+          }
+        } as never
+      }
+      if (params?.action === 'parse') {
+        return {
+          data: {
+            parse: {
+              title: 'DragonSword: Awakening',
+              wikitext: { '*': wikiPage }
+            }
+          }
+        } as never
+      }
+      return { data: {} } as never
+    })
+
+    const resolved = await resolvePCGamingWikiPage('Dragon Sword Awakening')
+    expect(resolved?.pageid).toBe('217473')
+    expect(resolved?.pageTitle).toBe('DragonSword: Awakening')
+  })
 })

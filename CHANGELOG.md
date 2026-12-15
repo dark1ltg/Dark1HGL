@@ -13,6 +13,7 @@ Project notes: [FORK.md](FORK.md).
 ### Unreleased
 
 - Sideload PCGamingWiki lookup treats punctuation and colon differences as the same title, follows redirects so a redirect and its target count as one page, and accepts a unique subtitle or edition when the imported title is the start of exactly one wiki title. Two different games, including a sequel, stay unmatched
+- A short franchise title stays unmatched when another wiki game also contains that title, a series page is not used as the game page, and a spaced compound title such as Dragon Sword Awakening can still match DragonSword: Awakening
 
 ### 2.22.5-gog.8
 
