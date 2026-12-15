@@ -180,10 +180,7 @@ describe('searchSideloadStores', () => {
 describe('titleMatchesQuery', () => {
   test('matches editions and rejects unrelated catalog titles', () => {
     expect(
-      titleMatchesQuery(
-        'Skyrim',
-        'The Elder Scrolls V: Skyrim Special Edition'
-      )
+      titleMatchesQuery('Skyrim', 'The Elder Scrolls V: Skyrim Special Edition')
     ).toBe(true)
     expect(titleMatchesQuery("Baldur's Gate 3", 'Baldurs Gate 3')).toBe(true)
     expect(titleMatchesQuery('Dark Souls III', 'DARK SOULS III')).toBe(true)
